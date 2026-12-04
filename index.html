@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://*.supabase.co wss://*.supabase.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1d1f4b">
+<title>مرصد · تقارير الموظفين</title>
+<link rel="icon" type="image/svg+xml" href="assets/mark.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/mark-192.png">
+<link rel="apple-touch-icon" href="assets/mark-192.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="stylesheet" href="assets/staff.css">
+</head>
+<body>
+
+<div class="demo-flag hidden" id="demoFlag">وضع التجربة: البيانات وهمية ومحفوظة في هذا المتصفح فقط. جرّب الرقم <b class="num">07</b> أو <b class="num">114</b></div>
+
+<!-- ============ تسجيل الدخول ============ -->
+<main class="auth" id="viewAuth">
+  <section class="auth-side">
+    <div class="auth-brand"><span data-mark="44" data-light="1"></span><div><b>مرصد</b><small>بوابة تقارير الموظفين</small></div></div>
+    <div class="auth-copy">
+      <h1>تقريرك اليومي<br>في دقيقتين.</h1>
+      <p>اكتب وش أنجزت، وش خطتك الجاية، وإذا فيه شي معطّلك. الإدارة تشوفه مباشرة وترد عليك.</p>
+    </div>
+    <ul class="auth-points">
+      <li><b>دخول بدون كلمة مرور</b><span>رقمك الوظيفي ورمز يوصلك على إيميلك</span></li>
+      <li><b>مسودة تلقائية</b><span>لو قفلت الصفحة ما يضيع اللي كتبته</span></li>
+      <li><b>سجل كامل</b><span>تقاريرك وحالتها وملاحظات الإدارة في مكان واحد</span></li>
+    </ul>
+  </section>
+
+  <section class="auth-main">
+    <div class="auth-card">
+      <div class="auth-mobile-brand"><span data-mark="40"></span><b>مرصد</b></div>
+
+      <form id="formEmp" class="stack" novalidate>
+        <div>
+          <h2>تسجيل الدخول</h2>
+          <p class="muted">أدخل رقمك الوظيفي وبنرسل لك رمز تحقق على إيميلك المسجل.</p>
+        </div>
+        <label class="field">
+          <span>الرقم الوظيفي</span>
+          <input class="input ltr emp-input" id="empInput" inputmode="numeric" autocomplete="username" maxlength="8" placeholder="مثال: 10452" dir="ltr">
+          <div class="hint">من 2 إلى 8 أرقام</div>
+        </label>
+        <p class="form-msg" id="empMsg" role="alert"></p>
+        <button class="btn primary block" id="empBtn" type="submit">إرسال رمز التحقق</button>
+      </form>
+
+      <div id="stepCode" class="stack hidden">
+        <button class="back-link" id="changeEmp" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          تغيير الرقم
+        </button>
+        <div>
+          <h2>أدخل الرمز</h2>
+          <p class="muted">إذا كان الرقم <b class="num" id="codeEmp"></b> مسجلاً عندنا، وصلك رمز من 6 أرقام على إيميلك. شيّك على مجلد الرسائل غير المرغوب فيها لو ما لقيته.</p>
+        </div>
+        <div class="digits" id="codeBoxes"></div>
+        <p class="form-msg" id="codeMsg" role="alert"></p>
+        <div class="row between code-foot">
+          <span class="muted" id="ttlText"></span>
+          <button class="btn plain sm" id="resendBtn" type="button" disabled>إعادة الإرسال</button>
+        </div>
+      </div>
+    </div>
+    <p class="auth-foot faint">مرصد · للاستخدام الداخلي</p>
+  </section>
+</main>
+
+<!-- ============ صفحة الموظف ============ -->
+<div id="viewApp" class="hidden">
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="#" id="brandLink"><span data-mark="34" data-light="1"></span><div><b id="companyName">مرصد</b><small>تقارير الموظفين</small></div></a>
+      <div class="grow"></div>
+      <div class="who"><b id="meName"></b><small><span class="num" id="meNo"></span> · <span id="meDept"></span></small></div>
+      <button class="btn plain sm" id="signOutBtn" title="تسجيل الخروج">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17l5-5-5-5"/><path d="M20 12H9"/><path d="M12 19H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
+        <span class="hide-sm">خروج</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hello">
+      <div>
+        <p class="muted" id="todayText"></p>
+        <h1 id="helloText"></h1>
+      </div>
+      <div id="todayState"></div>
+    </section>
+
+    <section class="stats" id="stats"></section>
+
+    <section class="returned card hidden" id="returnedBox"></section>
+
+    <div class="layout">
+      <section class="card composer" id="composer">
+        <div class="card-head">
+          <h3 id="composerTitle">تقرير جديد</h3>
+          <div class="seg" id="kindSeg" role="tablist">
+            <button type="button" data-kind="daily" class="on" role="tab">يومي</button>
+            <button type="button" data-kind="weekly" role="tab">أسبوعي</button>
+          </div>
+        </div>
+        <div class="card-pad stack">
+          <div>
+            <div class="label-row"><span class="lbl" id="periodLabel">اليوم</span></div>
+            <div class="periods" id="periods"></div>
+          </div>
+
+          <div class="banner hidden" id="banner"></div>
+
+          <form id="reportForm" class="stack" novalidate>
+            <label class="field">
+              <span>وش أنجزت؟ <small>مطلوب</small><em class="counter" id="doneCount"></em></span>
+              <textarea class="textarea" id="fDone" maxlength="4000" rows="5" placeholder="- خلصت مطابقة كشف البنك لشهر نوفمبر&#10;- رديت على 8 طلبات من العملاء"></textarea>
+            </label>
+            <label class="field">
+              <span>وش خطتك الجاية؟</span>
+              <textarea class="textarea short" id="fNext" maxlength="2000" rows="3" placeholder="المهام اللي بتشتغل عليها بعدين"></textarea>
+            </label>
+            <label class="field">
+              <span>عوائق أو دعم تحتاجه</span>
+              <textarea class="textarea short" id="fBlockers" maxlength="2000" rows="2" placeholder="اتركه فاضي لو ما فيه"></textarea>
+            </label>
+
+            <div class="metrics">
+              <label class="field">
+                <span>ساعات العمل</span>
+                <input class="input ltr" id="fHours" type="number" inputmode="decimal" min="0" max="24" step="0.5" placeholder="8">
+              </label>
+              <div class="field">
+                <span>نسبة الإنجاز <b class="num" id="progressVal">—</b></span>
+                <input type="range" id="fProgress" min="0" max="100" step="5" value="0" class="range">
+                <div class="range-scale"><span>0</span><span>50</span><span>100</span></div>
+              </div>
+            </div>
+
+            <div class="field">
+              <span>المرفقات <small>حتى 5 ملفات · PDF، صور، Word، Excel، PowerPoint · 10MB للملف</small></span>
+              <label class="drop" id="drop">
+                <input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.docx,.xlsx,.pptx" class="sr">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+                <span>اسحب الملفات هنا أو <u>اختر من جهازك</u></span>
+              </label>
+              <ul class="files" id="fileList"></ul>
+            </div>
+
+            <p class="form-msg" id="reportMsg" role="alert"></p>
+            <div class="row between wrap gap">
+              <span class="faint draft-note" id="draftNote"></span>
+              <div class="row gap">
+                <button class="btn ghost hidden" type="button" id="cancelEdit">إلغاء التعديل</button>
+                <button class="btn primary" type="submit" id="submitBtn">إرسال التقرير</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <aside class="side">
+        <section class="card">
+          <div class="card-head">
+            <h3 id="calTitle"></h3>
+            <div class="row gap-s">
+              <button class="btn plain sm icon" id="calNext" aria-label="الشهر التالي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button>
+              <button class="btn plain sm icon" id="calPrev" aria-label="الشهر السابق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg></button>
+            </div>
+          </div>
+          <div class="card-pad">
+            <div class="cal" id="cal"></div>
+            <div class="cal-legend">
+              <span><i class="k approved"></i>معتمد</span><span><i class="k pending"></i>قيد المراجعة</span>
+              <span><i class="k returned"></i>تعديل</span><span><i class="k missing"></i>لم يُرسل</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>تقاريري</h3><span class="faint" id="histCount"></span></div>
+          <ul class="history" id="history"></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<script src="config.js"></script>
+<script src="assets/core.js"></script>
+<script src="assets/staff.js"></script>
+</body>
+</html>

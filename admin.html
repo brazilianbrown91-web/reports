@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d1f4b">
+<title>مرصد · الإدارة</title>
+<link rel="icon" type="image/svg+xml" href="assets/mark.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/mark-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body>
+
+<div class="demo-flag hidden" id="demoFlag">وضع التجربة: أي إيميل وكلمة مرور تدخّلك، والبيانات وهمية. <a href="#" id="demoReset">إعادة البيانات</a></div>
+
+<!-- ============ دخول الإدارة ============ -->
+<main class="gate" id="viewLogin">
+  <div class="gate-card card">
+    <div class="gate-head"><span data-mark="40"></span><div><b>مرصد</b><small>لوحة الإدارة</small></div></div>
+
+    <form id="loginForm" class="stack" novalidate>
+      <label class="field"><span>الإيميل</span><input class="input ltr" id="lEmail" type="email" autocomplete="username" dir="ltr"></label>
+      <label class="field"><span>كلمة المرور</span><input class="input ltr" id="lPass" type="password" autocomplete="current-password" dir="ltr"></label>
+      <p class="form-msg" id="loginMsg" role="alert"></p>
+      <button class="btn primary block" id="loginBtn" type="submit">دخول</button>
+    </form>
+
+    <form id="claimForm" class="stack hidden" novalidate>
+      <div><h3>تفعيل أول مسؤول</h3><p class="muted">النظام ما فيه مسؤول للحين. اكتب رمز التفعيل اللي ظهر لك في نتيجة <span class="num">supabase.sql</span> (عمود admin_setup_code).</p></div>
+      <label class="field"><span>رمز التفعيل</span><input class="input ltr num" id="claimCode" autocomplete="off" maxlength="12" dir="ltr"></label>
+      <p class="form-msg" id="claimMsg" role="alert"></p>
+      <div class="row gap"><button class="btn ghost" type="button" id="claimCancel">خروج</button><button class="btn primary grow" type="submit" id="claimBtn">تفعيل</button></div>
+    </form>
+  </div>
+</main>
+
+<!-- ============ اللوحة ============ -->
+<div class="shell hidden" id="viewApp">
+  <aside class="nav">
+    <a class="brand" href="#overview"><span data-mark="34" data-light="1"></span><div><b id="companyName">مرصد</b><small>لوحة الإدارة</small></div></a>
+    <nav id="nav">
+      <a href="#overview" data-tab="overview"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 4v3h6V4z"/></svg>نظرة عامة</a>
+      <a href="#reports" data-tab="reports"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>التقارير<em id="navPending"></em></a>
+      <a href="#people" data-tab="people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.6M17.5 14.5A5.5 5.5 0 0 1 20.5 19"/></svg>الموظفين</a>
+      <a href="#log" data-tab="log"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.4 3.4 8 8 9 4.6-1 8-4.6 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>السجل</a>
+      <a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>الإعدادات</a>
+    </nav>
+    <div class="nav-foot">
+      <small id="adminEmail" class="ltr-text"></small>
+      <button class="btn plain sm" id="logoutBtn">تسجيل الخروج</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- نظرة عامة -->
+    <section class="tab" data-pane="overview">
+      <header class="pane-head">
+        <div><h1>نظرة عامة</h1><p class="muted" id="ovDateText"></p></div>
+        <div class="row gap">
+          <input type="date" class="input ltr date" id="ovDate">
+          <button class="btn ghost" id="ovRefresh" title="تحديث"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+        </div>
+      </header>
+      <div class="kpis" id="kpis"></div>
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-head"><h3>نسبة الإرسال اليومي · آخر 14 يوم عمل</h3></div>
+          <div class="card-pad"><div class="bars" id="bars"></div></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h3>ما أرسلوا تقرير اليوم</h3><button class="btn accent sm" id="remindBtn">تذكير بالإيميل</button></div>
+          <ul class="mini-list" id="missingList"></ul>
+        </section>
+      </div>
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-head"><h3>الأقسام</h3><span class="faint">إرسال اليوم</span></div>
+          <div class="card-pad" id="depts"></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h3>عوائق مذكورة · آخر 7 أيام</h3></div>
+          <ul class="mini-list" id="blockers"></ul>
+        </section>
+      </div>
+    </section>
+
+    <!-- التقارير -->
+    <section class="tab hidden" data-pane="reports">
+      <header class="pane-head">
+        <div><h1>التقارير</h1><p class="muted" id="repCount"></p></div>
+        <div class="row gap">
+          <button class="btn ghost" id="exportBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>تصدير CSV</button>
+        </div>
+      </header>
+      <div class="filters card">
+        <input class="input" id="fQ" type="search" placeholder="بحث بالاسم، الرقم الوظيفي، رقم التقرير أو نص التقرير">
+        <div class="row wrap gap">
+          <div class="seg" id="fStatus">
+            <button data-v="" class="on">الكل</button><button data-v="pending">بانتظار المراجعة</button><button data-v="returned">مطلوب تعديل</button><button data-v="approved">معتمد</button>
+          </div>
+          <select class="select" id="fKind"><option value="">يومي وأسبوعي</option><option value="daily">يومي</option><option value="weekly">أسبوعي</option></select>
+          <select class="select" id="fDept"><option value="">كل الأقسام</option></select>
+          <label class="row gap-s range-dates"><span class="faint">من</span><input type="date" class="input ltr date" id="fFrom"><span class="faint">إلى</span><input type="date" class="input ltr date" id="fTo"></label>
+        </div>
+      </div>
+      <div class="bulk hidden" id="bulk"><span id="bulkText"></span><button class="btn ok sm" id="bulkApprove">اعتماد المحدد</button><button class="btn plain sm" id="bulkClear">إلغاء التحديد</button></div>
+      <section class="card table-card">
+        <table class="table" id="repTable">
+          <thead><tr><th class="w-check"><input type="checkbox" id="checkAll" aria-label="تحديد الكل"></th><th>الموظف</th><th>الفترة</th><th class="hide-md">ملخص</th><th>الحالة</th><th class="hide-sm">أُرسل</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="empty hidden" id="repEmpty">ما فيه تقارير بهذي الفلاتر</div>
+      </section>
+    </section>
+
+    <!-- الموظفين -->
+    <section class="tab hidden" data-pane="people">
+      <header class="pane-head">
+        <div><h1>الموظفين</h1><p class="muted" id="peopleCount"></p></div>
+        <div class="row gap">
+          <button class="btn ghost" id="importBtn">استيراد من Excel</button>
+          <button class="btn primary" id="addStaffBtn">إضافة موظف</button>
+        </div>
+      </header>
+      <div class="filters card"><input class="input" id="pQ" type="search" placeholder="بحث بالاسم، الرقم، القسم أو الإيميل"></div>
+      <section class="card table-card">
+        <table class="table" id="staffTable">
+          <thead><tr><th>الموظف</th><th class="hide-sm">القسم</th><th class="hide-md">الإيميل</th><th class="hide-sm">آخر دخول</th><th>التزام 30 يوم</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="empty hidden" id="staffEmpty">ما فيه موظفين. ابدأ بإضافة موظف أو استيراد قائمة.</div>
+      </section>
+    </section>
+
+    <!-- السجل -->
+    <section class="tab hidden" data-pane="log">
+      <header class="pane-head"><div><h1>السجل</h1><p class="muted">عمليات الإدارة، الإيميلات، والتنبيهات الأمنية</p></div>
+        <div class="seg" id="logKind"><button data-v="" class="on">الكل</button><button data-v="security">أمني</button><button data-v="admin">إداري</button><button data-v="mail">إيميل</button></div>
+      </header>
+      <section class="card"><ul class="log" id="logList"></ul></section>
+    </section>
+
+    <!-- الإعدادات -->
+    <section class="tab hidden" data-pane="settings">
+      <header class="pane-head"><div><h1>الإعدادات</h1></div></header>
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-head"><h3>الهوية</h3></div>
+          <form class="card-pad stack" id="setForm" novalidate>
+            <label class="field"><span>اسم الجهة <small>يظهر في الإيميلات وأعلى الصفحات</small></span><input class="input" id="sCompany" maxlength="60"></label>
+            <label class="field"><span>رابط صفحة الموظفين <small>يوصل في رسائل الترحيب والتذكير</small></span><input class="input ltr" id="sSite" dir="ltr"></label>
+            <label class="field"><span>رابط الشعار في الإيميلات <small>PNG مربع</small></span><input class="input ltr" id="sLogo" dir="ltr"></label>
+            <label class="field"><span>آخر موعد للتقرير اليومي</span><input class="input ltr" id="sDeadline" type="time" dir="ltr"></label>
+            <div class="row end"><button class="btn primary" id="setSave" type="submit">حفظ</button></div>
+          </form>
+        </section>
+        <section class="card">
+          <div class="card-head"><h3>خدمة الإيميل</h3><span id="mailerState"></span></div>
+          <div class="card-pad stack">
+            <p class="muted">الإيميلات (رمز الدخول، الترحيب، التذكير، الإرجاع) تطلع من حساب Gmail اللي نشرت منه <span class="num">Mailer.gs</span>.</p>
+            <label class="field"><span>رابط Mailer <small>ينتهي بـ ‎/exec</small></span><input class="input ltr" id="sMailer" dir="ltr" placeholder="https://script.google.com/macros/s/…/exec"></label>
+            <label class="field"><span>إيميل الإدارة <small>توصله الرسالة التجريبية</small></span><input class="input ltr" id="sAdminMail" dir="ltr"></label>
+            <div class="row end gap"><button class="btn ghost" id="testMailBtn">إرسال رسالة تجريبية</button><button class="btn primary" id="mailSave">حفظ</button></div>
+          </div>
+          <div class="card-head topline"><h3>مسؤول إضافي</h3></div>
+          <form class="card-pad stack" id="addAdminForm" novalidate>
+            <p class="muted">أنشئ له حساب أولاً من Supabase ← Authentication ← Users، وبعدها اكتب إيميله هنا.</p>
+            <div class="row gap"><input class="input ltr grow" id="newAdmin" type="email" dir="ltr" placeholder="name@company.com"><button class="btn ghost" type="submit">إضافة</button></div>
+          </form>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="config.js"></script>
+<script src="assets/core.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>
