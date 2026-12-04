@@ -30,7 +30,7 @@
 
 ### 2. حساب الإدارة
 1. Supabase ← **Authentication** ← **Users** ← **Add user** ← **Create new user**.
-2. اكتب `t13531608@gmail.com` وكلمة مرور قوية، وفعّل **Auto Confirm User**.
+2. اكتب `t135316018@gmail.com` وكلمة مرور قوية، وفعّل **Auto Confirm User**.
 3. Authentication ← **Sign In / Providers** ← أوقف **Allow new users to sign up**.
 4. افتح `admin.html` وسجّل دخولك ← بيطلب منك **رمز التفعيل** من الخطوة 1.
 
