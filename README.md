@@ -35,7 +35,7 @@
 4. افتح `admin.html` وسجّل دخولك ← بيطلب منك **رمز التفعيل** من الخطوة 1.
 
 ### 3. الإيميلات من Gmail
-1. سجّل دخول بحساب `brazilianbrown91@gmail.com` وافتح [script.google.com](https://script.google.com) ← **New project**.
+1. سجّل دخول بحساب `t135316018@gmail.com` وافتح [script.google.com](https://script.google.com) ← **New project**.
 2. امسح المحتوى والصق `Mailer.gs` كامل، وحط قيمة `mailer_secret` مكان `ضع_mailer_secret_هنا`.
 3. اختر الدالة `preview` ← **Run** ← وافق على الصلاحيات. بيوصلك 5 نماذج من الإيميلات.
 4. **Deploy** ← **New deployment** ← النوع **Web app**
