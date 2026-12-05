@@ -174,6 +174,19 @@ create trigger staff_touch   before update on public.staff   for each row execut
 create trigger staff_norm    before insert on public.staff   for each row execute function public._norm_staff_insert();
 create trigger reports_touch before update on public.reports for each row execute function public._touch();
 
+-- لو تغيّر الرقم الوظيفي من لوحة الإدارة، تنتقل تقارير الموظف وتذكيراته للرقم الجديد
+-- (بدونها يختفي سجله القديم ويقدر يرسل تقرير ثاني لنفس اليوم)
+create or replace function public._staff_renumber() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.reports      set emp_no = new.emp_no where emp_no = old.emp_no;
+  update public.reminder_log set emp_no = new.emp_no where emp_no = old.emp_no;
+  return new;
+end $$;
+drop trigger if exists staff_renumber on public.staff;
+create trigger staff_renumber after update of emp_no on public.staff
+  for each row when (old.emp_no is distinct from new.emp_no) execute function public._staff_renumber();
+
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.admins where user_id = auth.uid());

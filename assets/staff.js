@@ -12,7 +12,6 @@
   };
 
   $$('[data-mark]').forEach(function (el) { el.outerHTML = UI.mark(+el.dataset.mark, !!el.dataset.light); });
-  if (M.demo) $('#demoFlag').classList.remove('hidden');
 
   /* ============================ الدخول ============================ */
 
@@ -53,9 +52,20 @@
       U.session.set(SKEY, { token: res.token });
       state.token = res.token;
       state.me = res.me;
-      enterApp();
+      // آخر موعد واسم الجهة ما يرجعون مع verify_code، فنجيبهم من session_info قبل ما نعرض الصفحة
+      Api.sessionInfo(res.token).then(function (info) {
+        if (info && info.ok) applySession(info);
+        enterApp();
+      });
     });
   });
+
+  function applySession(info) {
+    if (info.me) state.me = info.me;
+    state.deadline = info.deadline || '';
+    if (info.today) state.today = String(info.today).slice(0, 10);
+    if (info.company) $('#companyName').textContent = info.company;
+  }
 
   function openCodeStep(res) {
     $('#formEmp').classList.add('hidden');
@@ -126,9 +136,8 @@
     if (!saved || !saved.token) { empInput.focus(); return; }
     Api.sessionInfo(saved.token).then(function (res) {
       if (!res || !res.ok) { U.session.del(SKEY); empInput.focus(); return; }
-      state.token = saved.token; state.me = res.me; state.deadline = res.deadline || '';
-      if (res.today) state.today = String(res.today).slice(0, 10);
-      if (res.company) $('#companyName').textContent = res.company;
+      state.token = saved.token;
+      applySession(res);
       enterApp();
     });
   })();

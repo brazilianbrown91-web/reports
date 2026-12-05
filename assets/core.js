@@ -1,5 +1,5 @@
 /* مرصد — طبقة مشتركة بين صفحة الموظفين ولوحة الإدارة
- * Api.*  نفس الدوال سواء كان الاتصال بـ Supabase أو بوضع التجربة (localStorage)
+ * Api.*  الاتصال بقاعدة البيانات (Supabase)
  * UI.*   أدوات صغيرة للواجهة
  */
 (function (root) {
@@ -8,8 +8,7 @@
   var CFG = root.MIRSAD || {};
   var URL_ = String(CFG.supabaseUrl || '').trim().replace(/\/+$/, '');
   var KEY_ = String(CFG.supabaseKey || '').trim();
-  var forcedDemo = /[?&]demo=1\b/.test(location.search);
-  var LIVE = !forcedDemo && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(URL_) && KEY_.length > 20;
+  var CONFIGURED = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(URL_) && KEY_.length > 20;
   var LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
   var LIB_SRI = 'sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK';
   var BUCKET = 'report-files';
@@ -253,199 +252,11 @@
     }
   };
 
-  /* ------------------------------ وضع التجربة ------------------------------ */
-  // نفس السلوك تقريباً، والبيانات تنحفظ في المتصفح. رمز التحقق يظهر في إشعار بدل الإيميل.
-
-  var DKEY = 'mirsad-demo-v1';
-  function seed() {
-    var t = U.today();
-    var staff = [
-      ['07', 'سارة العتيبي', 'المالية', 'محاسبة أولى', 'sara@example.com'],
-      ['114', 'فهد الشمري', 'تقنية المعلومات', 'مهندس شبكات', 'fahad@example.com'],
-      ['2031', 'نورة القحطاني', 'الموارد البشرية', 'أخصائية توظيف', 'noura@example.com'],
-      ['45120', 'عبدالله الحربي', 'المبيعات', 'مدير حسابات', 'abdullah@example.com'],
-      ['88', 'ريم الدوسري', 'المالية', 'محللة مالية', 'reem@example.com'],
-      ['3307', 'ماجد الزهراني', 'تقنية المعلومات', 'مطور', ''],
-      ['612', 'هيا السبيعي', 'المبيعات', 'تنفيذي مبيعات', 'haya@example.com']
-    ].map(function (r) { return { empNo: r[0], name: r[1], dept: r[2], title: r[3], email: r[4], active: true, createdAt: new Date(Date.now() - 90 * 864e5).toISOString() }; });
-    var tasks = {
-      'المالية': ['مطابقة كشوف البنك لشهر نوفمبر', 'تجهيز مسودة تقرير المصروفات', 'مراجعة فواتير الموردين المتأخرة', 'تحديث جدول التدفقات النقدية'],
-      'تقنية المعلومات': ['ترقية نظام النسخ الاحتياطي', 'حل 6 بلاغات دعم فني', 'إعداد شبكة الفرع الجديد', 'مراجعة صلاحيات المستخدمين'],
-      'الموارد البشرية': ['مقابلات لوظيفة محاسب (3 مرشحين)', 'تحديث ملفات الموظفين الجدد', 'إعداد خطة تدريب الربع القادم'],
-      'المبيعات': ['زيارة عميلين في حي العليا', 'متابعة 12 عرض سعر', 'إغلاق صفقة توريد مع مؤسسة النخبة', 'تحديث بيانات العملاء في النظام']
-    };
-    var reports = [], seq = 0, statuses = ['approved', 'approved', 'approved', 'pending', 'returned'];
-    var blockersList = ['بانتظار اعتماد الصلاحيات من الإدارة', 'الطابعة في الدور الثاني معطلة من يومين',
-                        'العميل ما رد على العرض للحين', 'نحتاج نسخة محدثة من عقد المورد'];
-    var rnd = function (a, b) { var x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); };
-    for (var d = 24; d >= 0; d--) {
-      var day = U.addDays(t, -d), dow = U.parse(day).getUTCDay();
-      if (dow === 5 || dow === 6) continue;
-      staff.forEach(function (s, i) {
-        if (rnd(i, d) < 0.12 + (i === 5 ? 0.35 : 0) && d > 0) return;
-        if (d <= 1 && rnd(d, i) < 0.4) return;
-        var list = tasks[s.dept], st = d < 2 ? 'pending' : statuses[(i + d) % 5];
-        seq++;
-        reports.push({
-          id: 'r' + seq, ref: 'D' + day.slice(2, 4) + day.slice(5, 7) + '-' + String(seq).padStart(4, '0'),
-          empNo: s.empNo, name: s.name, dept: s.dept, kind: 'daily', periodStart: day, periodEnd: day,
-          done: '- ' + list[(i + d) % list.length] + '\n- ' + list[(i + d + 1) % list.length],
-          next: list[(i + d + 2) % list.length], blockers: rnd(d + 3, i) < 0.12 ? blockersList[(i + d) % blockersList.length] : '',
-          hours: 6 + ((i + d) % 4) * 0.5, progress: 55 + ((i * 11 + d * 7) % 45), status: st,
-          note: st === 'returned' ? 'أضف تفاصيل أكثر عن المهمة الثانية' : '', reviewedBy: st === 'pending' ? '' : 'admin@demo',
-          reviewedAt: st === 'pending' ? null : new Date().toISOString(), revision: 1,
-          submittedAt: new Date(U.parse(day).getTime() + (13 + (i % 4)) * 3600000).toISOString(),
-          files: (i + d) % 4 === 0 ? [{ id: seq, path: 'demo/' + seq + '.pdf', name: 'مرفق-' + seq + '.pdf', type: 'application/pdf', size: 184320 }] : []
-        });
-      });
-    }
-    return { staff: staff, reports: reports, codes: {}, sessions: {}, seq: seq, log: [],
-             settings: { company_name: 'مرصد', site_url: location.href.replace(/admin\.html.*$/, ''), daily_deadline: '17:00', admin_email: 'admin@demo' },
-             admin: null };
-  }
-  function db() { var d = U.store.get(DKEY, null); if (!d) { d = seed(); U.store.set(DKEY, d); } return d; }
-  function save(d) { U.store.set(DKEY, d); }
-  function wait(v) { return new Promise(function (r) { setTimeout(function () { r(v); }, 250 + Math.random() * 250); }); }
-  function fail(m, c) { return { ok: false, message: m, code: c || '' }; }
-  function me(s) { return { empNo: s.empNo, name: s.name, dept: s.dept, title: s.title, email: s.email.replace(/^(.{2}).*(.)@/, '$1***$2@') }; }
-  function sess(d, tok) { var e = d.sessions[tok]; return e ? d.staff.filter(function (s) { return s.empNo === e && s.active; })[0] : null; }
-  function dlog(d, kind, msg) { d.log.unshift({ id: Date.now(), at: new Date().toISOString(), kind: kind, actor: 'admin@demo', msg: msg }); d.log = d.log.slice(0, 200); }
-
-  var Demo = {
-    mode: 'demo',
-    requestCode: function (emp) {
-      var d = db(); emp = U.digits(emp);
-      if (!/^\d{2,8}$/.test(emp)) return wait(fail('الرقم الوظيفي من 2 إلى 8 أرقام'));
-      var s = d.staff.filter(function (x) { return x.empNo === emp && x.active; })[0];
-      if (s && !s.email) return wait(fail('ما فيه إيميل مسجل لهذا الرقم. تواصل مع الإدارة لإضافته', 'NOEMAIL'));
-      if (s) {
-        var code = String(100000 + Math.floor(Math.random() * 900000));
-        d.codes[emp] = { code: code, exp: Date.now() + 600000 }; save(d);
-        setTimeout(function () { UI.toast('وضع التجربة: رمز التحقق ' + code, 'info', 9000); }, 700);
-      }
-      return wait({ ok: true, cooldown: 60, ttl: 600 });
-    },
-    verifyCode: function (emp, code) {
-      var d = db(), c = d.codes[emp];
-      if (!c || c.exp < Date.now() || c.code !== U.digits(code)) return wait(fail('الرمز غير صحيح أو انتهت صلاحيته', 'BADCODE'));
-      delete d.codes[emp];
-      var tok = 'demo-' + Math.random().toString(36).slice(2);
-      d.sessions[tok] = emp; save(d);
-      var s = d.staff.filter(function (x) { return x.empNo === emp; })[0];
-      s.lastLogin = new Date().toISOString(); save(d);
-      return wait({ ok: true, token: tok, me: me(s) });
-    },
-    sessionInfo: function (tok) {
-      var d = db(), s = sess(d, tok);
-      return wait(s ? { ok: true, me: me(s), deadline: d.settings.daily_deadline, company: d.settings.company_name, today: U.today() }
-                    : fail('انتهت الجلسة. سجّل دخولك من جديد', 'SESSION'));
-    },
-    signOut: function (tok) { var d = db(); delete d.sessions[tok]; save(d); return wait({ ok: true }); },
-    myReports: function (tok) {
-      var d = db(), s = sess(d, tok);
-      if (!s) return wait(fail('انتهت الجلسة', 'SESSION'));
-      return wait({ ok: true, today: U.today(), reports: d.reports.filter(function (r) { return r.empNo === s.empNo; })
-        .sort(function (a, b) { return a.periodStart < b.periodStart ? 1 : -1; }) });
-    },
-    uploadFile: function (tok, file, type) {
-      return wait({ ok: true, slot: JSON.stringify({ name: file.name, type: type, size: file.size }) });
-    },
-    saveReport: function (tok, p) {
-      var d = db(), s = sess(d, tok), t = U.today();
-      if (!s) return wait(fail('انتهت الجلسة', 'SESSION'));
-      var start = p.kind === 'weekly' ? U.weekStart(p.periodStart) : p.periodStart;
-      if (start > t) return wait(fail('ما تقدر ترسل تقرير لفترة ما بدأت'));
-      if (String(p.done || '').trim().length < 5) return wait(fail('اكتب وش أنجزت (5 أحرف على الأقل)'));
-      var r = d.reports.filter(function (x) { return x.empNo === s.empNo && x.kind === p.kind && x.periodStart === start; })[0];
-      if (r && r.status === 'approved') return wait(fail('هذا التقرير معتمد وما يتعدّل', 'LOCKED'));
-      var created = !r;
-      if (!r) {
-        d.seq++;
-        r = { id: 'r' + d.seq, ref: (p.kind === 'weekly' ? 'W' : 'D') + t.slice(2, 4) + t.slice(5, 7) + '-' + String(d.seq).padStart(4, '0'),
-              empNo: s.empNo, kind: p.kind, periodStart: start, periodEnd: p.kind === 'weekly' ? U.addDays(start, 6) : start, files: [], revision: 1 };
-        d.reports.push(r);
-      } else if (r.status === 'returned') r.revision++;
-      r.name = s.name; r.dept = s.dept; r.done = p.done; r.next = p.next; r.blockers = p.blockers;
-      r.hours = p.hours === '' || p.hours == null ? null : Number(p.hours);
-      r.progress = p.progress === '' || p.progress == null ? null : Number(p.progress);
-      r.status = 'pending'; r.submittedAt = new Date().toISOString();
-      r.files = r.files.filter(function (f) { return (p.removeFiles || []).indexOf(String(f.id)) < 0; });
-      (p.slots || []).forEach(function (sl) {
-        var f = JSON.parse(sl); if (r.files.length < 5) r.files.push({ id: Date.now() + Math.random(), path: 'demo/x', name: f.name, type: f.type, size: f.size });
-      });
-      save(d);
-      return wait({ ok: true, created: created, report: r });
-    },
-
-    adminSession: function () { var d = db(); return wait(d.admin ? { email: d.admin } : null); },
-    adminSignIn: function (email, pass) {
-      if (!email || !pass) return wait(fail('اكتب الإيميل وكلمة المرور'));
-      var d = db(); d.admin = email; save(d); return wait({ ok: true, email: email });
-    },
-    adminSignOut: function () { var d = db(); d.admin = null; save(d); return wait({ ok: true }); },
-    isAdmin: function () { return wait(true); },
-    setupNeeded: function () { return wait(false); },
-    claimAdmin: function () { return wait({ ok: true }); },
-    reports: function (f) {
-      return wait(db().reports.filter(function (r) { return r.periodStart >= f.from && r.periodStart <= f.to; })
-        .sort(function (a, b) { return a.periodStart < b.periodStart ? 1 : a.periodStart > b.periodStart ? -1 : (a.submittedAt < b.submittedAt ? 1 : -1); }));
-    },
-    staff: function () { return wait(db().staff.slice().sort(function (a, b) { return a.empNo < b.empNo ? -1 : 1; })); },
-    saveStaff: function (s, original) {
-      var d = db();
-      if (!/^\d{2,8}$/.test(s.empNo)) return wait(fail('الرقم الوظيفي من 2 إلى 8 أرقام'));
-      if (d.staff.some(function (x) { return x.empNo === s.empNo && x.empNo !== original; })) return wait(fail('الرقم الوظيفي مستخدم لموظف ثاني'));
-      var cur = original ? d.staff.filter(function (x) { return x.empNo === original; })[0] : null;
-      if (cur) Object.assign(cur, s); else d.staff.push(Object.assign({ createdAt: new Date().toISOString() }, s));
-      save(d); return wait({ ok: true, staff: s });
-    },
-    deleteStaff: function (empNo) { var d = db(); d.staff = d.staff.filter(function (x) { return x.empNo !== empNo; }); save(d); return wait({ ok: true }); },
-    review: function (id, decision, note) {
-      var d = db(), r = d.reports.filter(function (x) { return x.id === id; })[0];
-      if (decision === 'returned' && String(note || '').trim().length < 3) return wait(fail('اكتب سبب الإرجاع للموظف'));
-      r.status = decision; r.note = note || ''; r.reviewedAt = decision === 'pending' ? null : new Date().toISOString(); r.reviewedBy = 'admin@demo';
-      dlog(d, 'admin', (decision === 'approved' ? 'اعتماد' : decision === 'returned' ? 'إرجاع' : 'إعادة للمراجعة') + ' التقرير ' + r.ref);
-      save(d); return wait({ ok: true, emailed: decision === 'returned' });
-    },
-    approveMany: function (ids) {
-      var d = db(), n = 0;
-      d.reports.forEach(function (r) { if (ids.indexOf(r.id) >= 0 && r.status === 'pending') { r.status = 'approved'; r.reviewedAt = new Date().toISOString(); n++; } });
-      dlog(d, 'admin', 'اعتماد ' + n + ' تقرير دفعة وحدة'); save(d); return wait({ ok: true, count: n });
-    },
-    deleteReport: function (id) { var d = db(); d.reports = d.reports.filter(function (r) { return r.id !== id; }); save(d); return wait({ ok: true }); },
-    fileUrl: function () { return wait(null); },
-    sendWelcome: function (empNo) { var d = db(); dlog(d, 'mail', 'رسالة ترحيب إلى ' + empNo); save(d); return wait({ ok: true, emailed: true }); },
-    remind: function (day) {
-      var d = db(), done = {};
-      d.reports.forEach(function (r) { if (r.kind === 'daily' && r.periodStart === day) done[r.empNo] = 1; });
-      var miss = d.staff.filter(function (s) { return s.active && !done[s.empNo]; });
-      var sent = miss.filter(function (s) { return s.email; }).length;
-      dlog(d, 'mail', 'تذكير بتقرير ' + day + ': ' + sent + ' إيميل'); save(d);
-      return wait({ ok: true, sent: sent, skipped: miss.length - sent });
-    },
-    unlock: function () { return wait({ ok: true }); },
-    signOutStaff: function () { return wait({ ok: true, count: 1 }); },
-    importStaff: function (rows) {
-      var d = db(), n = 0, errors = [];
-      rows.forEach(function (r, i) {
-        if (!/^\d{2,8}$/.test(r.empNo) || String(r.name || '').length < 2) { errors.push({ line: i + 1, empNo: r.empNo }); return; }
-        var cur = d.staff.filter(function (x) { return x.empNo === r.empNo; })[0];
-        if (cur) Object.assign(cur, r); else d.staff.push(Object.assign({ active: true, createdAt: new Date().toISOString() }, r));
-        n++;
-      });
-      save(d); return wait({ ok: true, count: n, errors: errors });
-    },
-    settings: function () { var d = db(); return wait(Object.assign({ ok: true, mailer: false, today: U.today() }, d.settings)); },
-    saveSetting: function (k, v) { var d = db(); d.settings[k] = v; save(d); return wait({ ok: true }); },
-    testMail: function () { return wait(fail('وضع التجربة ما يرسل إيميلات')); },
-    addAdmin: function () { return wait({ ok: true }); },
-    log: function () { return wait(db().log); },
-    reset: function () { U.store.del(DKEY); }
-  };
-
   var Api = {};
-  var impl = LIVE ? Live : Demo;
-  Object.keys(impl).forEach(function (k) { Api[k] = typeof impl[k] === 'function' ? guard(impl[k]) : impl[k]; });
+  Object.keys(Live).forEach(function (k) {
+    Api[k] = typeof Live[k] !== 'function' ? Live[k] : CONFIGURED ? guard(Live[k])
+      : function () { return Promise.resolve({ ok: false, message: 'الموقع غير مربوط بقاعدة البيانات. عبّئ config.js' }); };
+  });
 
   /* ------------------------------ واجهة ------------------------------ */
 
@@ -555,5 +366,5 @@
       '<circle cx="34.5" cy="15.8" r="3.4" fill="#e8933a"/></svg>';
   };
 
-  root.Mirsad = { Api: Api, UI: UI, U: U, live: LIVE, demo: !LIVE };
+  root.Mirsad = { Api: Api, UI: UI, U: U, configured: CONFIGURED };
 })(window);

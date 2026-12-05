@@ -6,7 +6,6 @@
 |---|---|
 | الموظفين | `https://brazilianbrown91-web.github.io/reports/` |
 | الإدارة | `https://brazilianbrown91-web.github.io/reports/admin.html` |
-| تجربة بدون قاعدة بيانات | أضف `?demo=1` لأي رابط من فوق |
 
 ## الملفات
 

@@ -10,10 +10,6 @@
   };
 
   $$('[data-mark]').forEach(function (el) { el.outerHTML = UI.mark(+el.dataset.mark, !!el.dataset.light); });
-  if (M.demo) {
-    $('#demoFlag').classList.remove('hidden');
-    $('#demoReset').addEventListener('click', function (e) { e.preventDefault(); Api.reset(); location.reload(); });
-  }
 
   /* ============================ الدخول ============================ */
 
@@ -32,9 +28,16 @@
   });
 
   function afterAuth(email) {
+    var showLogin = function (m) {
+      $('#viewLogin').classList.remove('hidden');
+      $('#loginMsg').textContent = m;
+    };
     Api.isAdmin().then(function (yes) {
       if (yes === true) return openApp(email);
+      // خطأ اتصال أو قاعدة بيانات: لا نطلّعه من حسابه، نعرض السبب بس
+      if (yes && yes.ok === false) return showLogin(yes.message);
       return Api.setupNeeded().then(function (need) {
+        if (need && need.ok === false) return showLogin(need.message);
         if (need === true) {
           $('#loginForm').classList.add('hidden');
           $('#claimForm').classList.remove('hidden');
@@ -394,7 +397,7 @@
         UI.busy(b, true);
         Api.fileUrl(f.path).then(function (url) {
           UI.busy(b, false);
-          if (!url || typeof url !== 'string') { if (win) win.close(); UI.toast(M.demo ? 'المرفقات ما تفتح في وضع التجربة' : ((url && url.message) || 'تعذر فتح الملف'), 'bad'); return; }
+          if (!url || typeof url !== 'string') { if (win) win.close(); UI.toast((url && url.message) || 'تعذر فتح الملف', 'bad'); return; }
           if (win) win.location = url; else location.href = url;
         });
       });
