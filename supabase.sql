@@ -346,7 +346,7 @@ $$;
 -- ---------------------------------------------------------------------
 
 -- الخطوة 1: الرقم الوظيفي ← رمز على الإيميل
--- الرد واحد سواء الرقم موجود أو لا، عشان ما أحد يقدر يكتشف الأرقام المسجلة.
+-- لو الرقم غير مسجّل يقول للموظف بوضوح. التخمين محدود بـ 20 طلب في الساعة لكل جهاز.
 create or replace function public.request_code(p_emp text, p_device text default '') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -375,10 +375,14 @@ begin
     perform public._log('security', 'إيقاف الجهاز ' || v_ip || ' ساعة: 20 طلب رمز خلال ساعة');
   end if;
 
-  select * into s from public.staff where emp_no = v_emp and active for update;
+  select * into s from public.staff where emp_no = v_emp for update;
   if not found then
-    return v_same;
+    return public._fail('الرقم الوظيفي ' || v_emp || ' غير مسجّل. تأكد منه أو تواصل مع الإدارة', 'NOTFOUND');
   end if;
+  if not s.active then
+    return public._fail('حسابك موقوف. تواصل مع الإدارة', 'INACTIVE');
+  end if;
+  v_same := v_same || jsonb_build_object('to', public._mask_email(s.email));
   if s.locked_until > now() then
     return public._fail(public._lock_msg(s.locked_until), 'LOCKED');
   end if;
@@ -388,7 +392,7 @@ begin
 
   select * into c from public.staff_codes where emp_no = s.emp_no for update;
   if found and c.expires_at > now() and c.sent_at > now() - make_interval(secs => c_gap) then
-    return jsonb_build_object('ok', true,
+    return jsonb_build_object('ok', true, 'to', public._mask_email(s.email),
       'cooldown', ceil(c_gap - extract(epoch from (now() - c.sent_at)))::int,
       'ttl', floor(extract(epoch from (c.expires_at - now())))::int);
   end if;

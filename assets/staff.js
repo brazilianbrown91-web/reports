@@ -71,6 +71,7 @@
     $('#formEmp').classList.add('hidden');
     $('#stepCode').classList.remove('hidden');
     $('#codeEmp').textContent = currentEmp;
+    $('#codeTo').textContent = res.to || 'المسجّل';
     codeMsg.textContent = '';
     codeBox.clear();
     startTicker(res.cooldown || 60, res.ttl || 600);
