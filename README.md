@@ -29,12 +29,12 @@
 
 ### 2. حساب الإدارة
 1. Supabase ← **Authentication** ← **Users** ← **Add user** ← **Create new user**.
-2. اكتب `t13531608@gmail.com` وكلمة مرور قوية، وفعّل **Auto Confirm User**.
+2. اكتب `brazilianbrown91@gmail.com` وكلمة مرور قوية، وفعّل **Auto Confirm User**.
 3. Authentication ← **Sign In / Providers** ← أوقف **Allow new users to sign up**.
 4. افتح `admin.html` وسجّل دخولك ← بيطلب منك **رمز التفعيل** من الخطوة 1.
 
 ### 3. الإيميلات من Gmail
-1. سجّل دخول بحساب `t13531608@gmail.com` وافتح [script.google.com](https://script.google.com) ← **New project**.
+1. سجّل دخول بحساب `brazilianbrown91@gmail.com` وافتح [script.google.com](https://script.google.com) ← **New project**.
 2. امسح المحتوى والصق `Mailer.gs` كامل، وحط قيمة `mailer_secret` مكان `ضع_mailer_secret_هنا`.
 3. اختر الدالة `preview` ← **Run** ← وافق على الصلاحيات. بيوصلك 5 نماذج من الإيميلات.
 4. **Deploy** ← **New deployment** ← النوع **Web app**

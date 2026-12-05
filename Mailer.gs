@@ -2,7 +2,7 @@
  * Mailer.gs — مرسل إيميلات «مرصد»
  * ----------------------------------------------------------------
  * يشتغل على Google Apps Script تحت حساب Gmail اللي تنشره منه
- * (t13531608@gmail.com)، فكل الإيميلات تطلع من هذا الحساب.
+ * (brazilianbrown91@gmail.com)، فكل الإيميلات تطلع من هذا الحساب.
  *
  * Supabase يرسل طلب لهذا السكربت (pg_net) والسكربت يرسل الإيميل:
  *   code      رمز التحقق عند تسجيل الدخول
@@ -25,7 +25,7 @@
 
 var CONFIG = {
   SECRET: 'ضع_mailer_secret_هنا',
-  PREVIEW_TO: 't13531608@gmail.com',
+  PREVIEW_TO: 'brazilianbrown91@gmail.com',
   ALLOWED_DOMAINS: [],          // مثال: ['company.com'] = يرسل لهذي النطاقات فقط. فاضي = أي إيميل
   REPLY_TO: '',                 // اختياري: إيميل الرد (مثلاً إيميل الموارد البشرية)
   DEFAULT_NAME: 'مرصد',

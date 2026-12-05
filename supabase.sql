@@ -140,7 +140,7 @@ insert into public.app_config (key, value) values
   ('site_url',         'https://brazilianbrown91-web.github.io/reports/'),
   ('logo_url',         'https://brazilianbrown91-web.github.io/reports/assets/mark-192.png'),
   ('daily_deadline',   '17:00'),
-  ('admin_email',      't13531608@gmail.com'),
+  ('admin_email',      'brazilianbrown91@gmail.com'),
   ('admin_setup_code', upper(substr(encode(extensions.gen_random_bytes(8), 'hex'), 1, 12))),
   ('mailer_secret',    encode(extensions.gen_random_bytes(24), 'hex'))
 on conflict (key) do nothing;
