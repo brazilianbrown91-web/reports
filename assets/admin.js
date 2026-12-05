@@ -453,7 +453,7 @@
         '<td class="who"><b>' + U.esc(s.name) + (s.active ? '' : ' <span class="chip plain">موقوف</span>') + (locked ? ' <span class="chip missing plain">مقفل مؤقتاً</span>' : '') + '</b>' +
           '<small><span class="num">' + U.esc(s.empNo) + '</span>' + (s.title ? ' · ' + U.esc(s.title) : '') + '</small></td>' +
         '<td class="hide-sm">' + U.esc(s.dept || '—') + '</td>' +
-        '<td class="hide-md">' + (s.email ? '<span class="num" style="font-size:13px">' + U.esc(s.email) + '</span>' : '<span class="chip missing plain">بدون إيميل</span>') + '</td>' +
+        '<td class="hide-md">' + (s.email ? '<span class="num" style="font-size:13px">' + U.esc(s.email) + '</span>' : '<span class="chip plain">الرمز للإدارة</span>') + '</td>' +
         '<td class="hide-sm faint" style="font-size:12.5px">' + (s.lastLogin ? U.esc(U.relative(s.lastLogin)) : 'ما دخل') + '</td>' +
         '<td>' + (s.active && wd ? '<div class="rate"><div class="track"><i class="' + (p >= 80 ? '' : p >= 50 ? 'mid' : 'low') + '" style="width:' + p + '%"></i></div><span class="num">' + p + '%</span></div>' : '—') + '</td>' +
         '<td class="acts"><div class="menu"><button class="btn plain sm" data-menu aria-label="خيارات">⋯</button><div class="menu-list">' +
@@ -529,7 +529,7 @@
         '<label class="field"><span>المسمى الوظيفي</span><input class="input" id="sfTitle" maxlength="60" value="' + U.esc(s ? s.title : '') + '"></label>' +
       '</div>' +
       '<datalist id="deptList">' + Object.keys(depts).map(function (d) { return '<option value="' + U.esc(d) + '">'; }).join('') + '</datalist>' +
-      '<label class="field"><span>الإيميل <small>يوصله عليه رمز الدخول</small></span><input class="input ltr" id="sfEmail" type="email" dir="ltr" maxlength="120" value="' + U.esc(s ? s.email : '') + '"></label>' +
+      '<label class="field"><span>الإيميل <small>يوصله عليه رمز الدخول. لو تركته فاضي يروح الرمز لإيميل الإدارة</small></span><input class="input ltr" id="sfEmail" type="email" dir="ltr" maxlength="120" value="' + U.esc(s ? s.email : '') + '"></label>' +
       '<label class="switch"><input type="checkbox" id="sfActive"' + (!s || s.active ? ' checked' : '') + '> الحساب نشط ويقدر يدخل</label>' +
       (s ? '' : '<label class="switch"><input type="checkbox" id="sfWelcome" checked> أرسل له رسالة ترحيب برقمه ورابط الموقع</label>') +
       '<p class="form-msg" id="sfMsg"></p>' +
@@ -551,7 +551,6 @@
       if (!/^\d{2,8}$/.test(row.empNo)) { msg.textContent = 'الرقم الوظيفي من 2 إلى 8 أرقام'; return; }
       if (row.name.length < 2) { msg.textContent = 'اكتب اسم الموظف'; return; }
       if (row.email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(row.email)) { msg.textContent = 'الإيميل غير صحيح'; return; }
-      if (!row.email) { msg.textContent = 'بدون إيميل الموظف ما يقدر يستلم رمز الدخول. تقدر تحفظ وتضيفه بعدين.'; if (!this.dataset.warned) { this.dataset.warned = 1; return; } }
       var btn = $('#sfSave', m.el), welcome = $('#sfWelcome', m.el);
       UI.busy(btn, true);
       Api.saveStaff(row, s ? s.empNo : null).then(function (res) {

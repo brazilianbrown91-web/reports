@@ -359,6 +359,8 @@ declare
   c_ttl  constant int := 600;   -- صلاحية الرمز: 10 دقائق
   c_gap  constant int := 60;    -- أقل فترة بين رمزين
   v_same jsonb := jsonb_build_object('ok', true, 'cooldown', 60, 'ttl', 600);
+  v_to   text;
+  v_adm  boolean;
 begin
   if not public._mailer_ready() then
     return public._fail('خدمة الإيميل غير مفعّلة حالياً. تواصل مع الإدارة', 'MAILER');
@@ -382,17 +384,20 @@ begin
   if not s.active then
     return public._fail('حسابك موقوف. تواصل مع الإدارة', 'INACTIVE');
   end if;
-  v_same := v_same || jsonb_build_object('to', public._mask_email(s.email));
+  -- مثل نظام الفواتير: الرمز لإيميل الموظف، ولو ما له إيميل يروح لإيميل الإدارة
+  v_to  := coalesce(nullif(s.email, ''), nullif(public._cfg('admin_email'), ''));
+  v_adm := coalesce(s.email, '') = '';
   if s.locked_until > now() then
     return public._fail(public._lock_msg(s.locked_until), 'LOCKED');
   end if;
-  if s.email = '' then
+  if v_to is null then
     return public._fail('ما فيه إيميل مسجل لهذا الرقم. تواصل مع الإدارة لإضافته', 'NOEMAIL');
   end if;
+  v_same := v_same || jsonb_build_object('to', public._mask_email(v_to), 'viaAdmin', v_adm);
 
   select * into c from public.staff_codes where emp_no = s.emp_no for update;
   if found and c.expires_at > now() and c.sent_at > now() - make_interval(secs => c_gap) then
-    return jsonb_build_object('ok', true, 'to', public._mask_email(s.email),
+    return jsonb_build_object('ok', true, 'to', public._mask_email(v_to), 'viaAdmin', v_adm,
       'cooldown', ceil(c_gap - extract(epoch from (now() - c.sent_at)))::int,
       'ttl', floor(extract(epoch from (c.expires_at - now())))::int);
   end if;
@@ -413,7 +418,7 @@ begin
     window_start = case when t.window_start > now() - interval '1 hour' then t.window_start else now() end;
 
   perform public._mail(jsonb_build_object(
-    'type', 'code', 'to', s.email, 'code', v_code, 'empNo', s.emp_no, 'name', s.full_name,
+    'type', 'code', 'to', v_to, 'code', v_code, 'empNo', s.emp_no, 'name', s.full_name,
     'device', public._line(p_device, 60), 'ip', v_ip, 'ttl', c_ttl / 60));
   return v_same;
 end $$;

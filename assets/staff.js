@@ -72,6 +72,7 @@
     $('#stepCode').classList.remove('hidden');
     $('#codeEmp').textContent = currentEmp;
     $('#codeTo').textContent = res.to || 'المسجّل';
+    $('#codeWho').textContent = res.viaAdmin ? 'على إيميل الإدارة (اطلبه منهم)' : 'على إيميلك';
     codeMsg.textContent = '';
     codeBox.clear();
     startTicker(res.cooldown || 60, res.ttl || 600);
