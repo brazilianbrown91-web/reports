@@ -116,8 +116,11 @@ function build_(c) {
           codeBlock_(c.code, 'صالح لمدة ' + c.ttl + ' دقائق، ولمرة واحدة فقط') +
           facts_([['الجهاز', c.device || 'متصفح ويب'], ['الوقت', c.time], ['عنوان IP', c.ip]]) +
           aside_('إذا ما طلبت الرمز، تجاهل الرسالة. حسابك ما يُفتح بدون هذا الرمز، ولا أحد من الإدارة بيطلبه منك.'),
-        text: 'رمز الدخول: ' + c.code + '\nصالح ' + c.ttl + ' دقائق.\nالرقم الوظيفي: ' + c.empNo +
-              '\nإذا ما طلبت الرمز تجاهل هذه الرسالة.'
+        text: 'مرحباً ' + c.name + '،\n\n' +
+              'رمز الدخول إلى ' + c.company + ': ' + c.code + '\n' +
+              'الرقم الوظيفي: ' + c.empNo + '\n' +
+              'الرمز صالح ' + c.ttl + ' دقائق ولمرة واحدة.\n\n' +
+              'إذا ما طلبت الرمز تجاهل هذه الرسالة، ولا تعطيه لأي أحد.'
       };
     case 'welcome':
       return {
@@ -175,7 +178,9 @@ function build_(c) {
 }
 
 function send_(c, m) {
-  var opt = { to: c.to, subject: m.subject, name: c.company, htmlBody: frame_(c, m), body: m.text + '\n\n' + c.company };
+  var opt = { to: c.to, subject: m.subject, name: c.company, body: m.text + '\n\n' + c.company };
+  // رمز الدخول ينرسل نص عادي بدون تصميم: Gmail نادراً يحجبه ويوصل للوارد أسرع
+  if (c.type !== 'code') opt.htmlBody = frame_(c, m);
   if (CONFIG.REPLY_TO) opt.replyTo = CONFIG.REPLY_TO;
   MailApp.sendEmail(opt);
 }
