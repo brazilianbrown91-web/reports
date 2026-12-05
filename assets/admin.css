@@ -164,3 +164,7 @@
   .log li { grid-template-columns: 1fr; gap: 2px; }
   .facts { grid-template-columns: repeat(3, 1fr); }
 }
+
+.sf-foot { margin-top: 18px; }
+.btn.del-staff { color: var(--bad); }
+.btn.del-staff:hover { color: #fff; background: var(--bad); }

@@ -518,7 +518,11 @@
       '<label class="switch"><input type="checkbox" id="sfActive"' + (!s || s.active ? ' checked' : '') + '> الحساب نشط ويقدر يدخل</label>' +
       (s ? '' : '<label class="switch"><input type="checkbox" id="sfWelcome" checked> أرسل له رسالة ترحيب برقمه ورابط الموقع</label>') +
       '<p class="form-msg" id="sfMsg"></p>' +
-      '<div class="row end gap"><button type="button" class="btn ghost" data-close>إلغاء</button><button class="btn primary" id="sfSave" type="submit">حفظ</button></div></form>');
+      '<div class="row ' + (s ? 'between' : 'end') + ' gap sf-foot">' +
+        (s ? '<button type="button" class="btn plain del-staff" id="sfDel">حذف الموظف</button>' : '') +
+        '<div class="row gap"><button type="button" class="btn ghost" data-close>إلغاء</button><button class="btn primary" id="sfSave" type="submit">حفظ</button></div></div></form>');
+
+    if (s) $('#sfDel', m.el).addEventListener('click', function () { m.close(); staffAction('delete', s); });
 
     $('#sfNo', m.el).addEventListener('input', function () { var v = U.digits(this.value).slice(0, 8); if (v !== this.value) this.value = v; });
     $('#sf', m.el).addEventListener('submit', function (e) {
