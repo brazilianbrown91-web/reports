@@ -473,7 +473,7 @@
         e.stopPropagation();
         var m = b.parentNode, open = m.classList.contains('open');
         $$('.menu.open').forEach(function (x) { x.classList.remove('open'); });
-        if (!open) m.classList.add('open');
+        if (!open) { m.classList.add('open'); placeMenu(b, m.querySelector('.menu-list')); }
       });
     });
     $$('#staffTable [data-a]').forEach(function (b) {
@@ -484,7 +484,19 @@
       });
     });
   }
-  document.addEventListener('click', function () { $$('.menu.open').forEach(function (x) { x.classList.remove('open'); }); });
+  // القائمة تطلع فوق الجدول، وتنفتح لفوق لو ما في مكان تحت
+  function placeMenu(btn, list) {
+    var r = btn.getBoundingClientRect(), h = list.offsetHeight, w = list.offsetWidth, gap = 4;
+    var top = r.bottom + gap;
+    if (top + h > window.innerHeight - 8 && r.top - gap - h > 8) top = r.top - gap - h;
+    var left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    list.style.top = top + 'px';
+    list.style.left = left + 'px';
+  }
+  function closeMenus() { $$('.menu.open').forEach(function (x) { x.classList.remove('open'); }); }
+  document.addEventListener('click', closeMenus);
+  window.addEventListener('resize', closeMenus);
+  document.addEventListener('scroll', closeMenus, true);
   $('#pQ').addEventListener('input', renderStaff);
   $('#addStaffBtn').addEventListener('click', function () { staffForm(null); });
 
