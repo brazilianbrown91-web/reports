@@ -168,3 +168,21 @@
 .sf-foot { margin-top: 18px; }
 .btn.del-staff { color: var(--bad); }
 .btn.del-staff:hover { color: #fff; background: var(--bad); }
+
+/* ---------- واتساب وبيانات الدخول ---------- */
+.btn.wa { background: #1a9e55; color: #fff; text-decoration: none; }
+.btn.wa:hover { background: #15864a; }
+.mini-list li .btn.wa { flex: none; }
+.drawer-body .notify { margin-top: 14px; }
+.cred { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 18px; }
+.cred > div { background: #fff; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 14px; }
+.cred span { color: var(--muted); font-size: 13px; }
+.cred b { font-weight: 600; font-size: 15px; user-select: all; }
+.cred b.pass { font-size: 18px; letter-spacing: .04em; color: var(--ink); }
+.cred-box { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fafafd; }
+.cred-title { font-weight: 600; font-size: 13.5px; }
+.adv summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.adv[open] summary { margin-bottom: 10px; }
+.wa-log li { display: block; }
+.wa-err { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--bad-soft); color: #7a2a20; font-size: 12.5px; line-height: 1.7; }
+.wa-log .num, .cred b { white-space: nowrap; }

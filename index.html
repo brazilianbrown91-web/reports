@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/theme.css?v=2612e">
-<link rel="stylesheet" href="assets/staff.css?v=2612e">
+<link rel="stylesheet" href="assets/theme.css?v=2612w">
+<link rel="stylesheet" href="assets/staff.css?v=2612w">
 </head>
 <body>
 
@@ -30,7 +30,7 @@
       <p>اكتب وش أنجزت، وش خطتك الجاية، وإذا فيه شي معطّلك. الإدارة تشوفه مباشرة وترد عليك.</p>
     </div>
     <ul class="auth-points">
-      <li><b>دخول بدون كلمة مرور</b><span>رقمك الوظيفي ورمز يوصلك على إيميلك</span></li>
+      <li><b>دخول بخطوتين</b><span>كلمة المرور، ثم رمز يوصلك على واتساب جوالك</span></li>
       <li><b>مسودة تلقائية</b><span>لو قفلت الصفحة ما يضيع اللي كتبته</span></li>
       <li><b>سجل كامل</b><span>تقاريرك وحالتها وملاحظات الإدارة في مكان واحد</span></li>
     </ul>
@@ -40,28 +40,45 @@
     <div class="auth-card">
       <div class="auth-mobile-brand"><span data-mark="40"></span><b>مرصد</b></div>
 
-      <form id="formEmp" class="stack" novalidate>
+      <form id="formLogin" class="stack" novalidate autocomplete="on">
         <div>
           <h2>تسجيل الدخول</h2>
-          <p class="muted">أدخل رقمك الوظيفي وبنرسل لك رمز تحقق على إيميلك المسجل.</p>
+          <p class="muted">ادخل باسم المستخدم وكلمة المرور اللي استلمتها من الإدارة.</p>
         </div>
         <label class="field">
-          <span>الرقم الوظيفي</span>
-          <input class="input ltr emp-input" id="empInput" inputmode="numeric" autocomplete="username" maxlength="8" placeholder="مثال: 10452" dir="ltr">
-          <div class="hint">من 2 إلى 8 أرقام</div>
+          <span>اسم المستخدم</span>
+          <input class="input ltr" id="userInput" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32" dir="ltr">
         </label>
-        <p class="form-msg" id="empMsg" role="alert"></p>
-        <button class="btn primary block" id="empBtn" type="submit">إرسال رمز التحقق</button>
+        <div class="field">
+          <label for="passInput">كلمة المرور</label>
+          <div class="pass-wrap">
+            <input class="input ltr" id="passInput" name="password" type="password" autocomplete="current-password" maxlength="64" dir="ltr">
+            <button type="button" class="pass-eye" id="passEye" aria-label="إظهار كلمة المرور" aria-pressed="false">
+              <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.1 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+          <div class="hint caps hidden" id="capsHint">زر الأحرف الكبيرة (Caps Lock) شغّال</div>
+        </div>
+        <p class="form-msg" id="loginMsg" role="alert"></p>
+        <button class="btn primary block" id="loginBtn" type="submit">متابعة</button>
+        <button class="link-btn" type="button" id="forgotBtn">نسيت كلمة المرور؟</button>
+        <p class="muted forgot hidden" id="forgotText">كلمة المرور تعطيك إياها الإدارة. تواصل معهم وبيعطونك كلمة مرور جديدة.</p>
       </form>
 
       <div id="stepCode" class="stack hidden">
-        <button class="back-link" id="changeEmp" type="button">
+        <button class="back-link" id="backBtn" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
-          تغيير الرقم
+          رجوع
         </button>
-        <div>
-          <h2>أدخل الرمز</h2>
-          <p class="muted">أرسلنا رمز من 6 أرقام للرقم الوظيفي <b class="num" id="codeEmp"></b> <span id="codeWho">على إيميلك</span> <b class="ltr" dir="ltr" id="codeTo"></b>. شيّك على مجلد الرسائل غير المرغوب فيها لو ما لقيته.</p>
+        <div class="wa-head">
+          <span class="wa-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21c5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.8 14.03c-.24.68-1.42 1.3-1.95 1.35-.5.05-.97.23-3.27-.68-2.77-1.09-4.52-3.92-4.66-4.1-.13-.18-1.11-1.48-1.11-2.82 0-1.34.7-2 .95-2.27.25-.27.54-.34.72-.34l.52.01c.17 0 .39-.06.61.47.24.56.79 1.92.86 2.06.07.14.11.3.02.48-.09.18-.14.3-.27.46-.14.16-.29.36-.41.48-.14.14-.28.29-.12.56.16.27.71 1.17 1.52 1.9 1.05.93 1.93 1.22 2.2 1.36.27.14.43.11.59-.07.16-.18.68-.79.86-1.06.18-.27.36-.23.61-.14.25.09 1.58.75 1.85.88.27.14.45.2.52.32.07.11.07.66-.17 1.34z"/></svg>
+          </span>
+          <div>
+            <h2>رمز التحقق</h2>
+            <p class="muted">أرسلنا رمز من 6 أرقام على <b>واتساب</b> للرقم <b class="num ltr" dir="ltr" id="codePhone"></b></p>
+          </div>
         </div>
         <div class="digits" id="codeBoxes"></div>
         <p class="form-msg" id="codeMsg" role="alert"></p>
@@ -69,6 +86,7 @@
           <span class="muted" id="ttlText"></span>
           <button class="btn plain sm" id="resendBtn" type="button" disabled>إعادة الإرسال</button>
         </div>
+        <p class="faint code-note">لا تعطي الرمز لأي أحد. الإدارة ما تطلبه منك أبداً.<br>الرقم غلط أو ما وصلك شي؟ تواصل مع الإدارة.</p>
       </div>
     </div>
     <p class="auth-foot faint">مرصد · للاستخدام الداخلي</p>
@@ -195,7 +213,7 @@
 </div>
 
 <script src="config.js"></script>
-<script src="assets/core.js?v=2612e"></script>
-<script src="assets/staff.js?v=2612e"></script>
+<script src="assets/core.js?v=2612w"></script>
+<script src="assets/staff.js?v=2612w"></script>
 </body>
 </html>

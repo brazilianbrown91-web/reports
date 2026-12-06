@@ -154,3 +154,25 @@
 .detail .kv b { color: var(--ink); font-weight: 500; }
 .hide-sm { }
 @media (max-width: 560px) { .hide-sm { display: none; } .who { display: none; } }
+
+/* ---------- كلمة المرور ورمز واتساب ---------- */
+.pass-wrap { position: relative; }
+.pass-wrap .input { padding-left: 46px; }
+.pass-eye {
+  position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 8px;
+  background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+}
+.pass-eye:hover { color: var(--ink); background: var(--ink-soft); }
+.pass-eye svg { width: 20px; height: 20px; }
+.pass-eye .eye-off, .pass-eye[aria-pressed="true"] .eye-on { display: none; }
+.pass-eye[aria-pressed="true"] .eye-off { display: block; }
+.hint.caps { color: var(--warn); }
+.link-btn { border: 0; background: none; padding: 0; color: var(--ink-2); cursor: pointer; font: inherit; font-size: 13.5px; justify-self: center; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn:hover { color: var(--ink); }
+.forgot { font-size: 13.5px; text-align: center; margin-top: -6px; }
+.form-msg.info { color: var(--ink-2); }
+.wa-head { display: flex; gap: 14px; align-items: flex-start; }
+.wa-badge { flex: none; width: 46px; height: 46px; border-radius: 12px; background: #e7f7ee; color: #1a9e55; display: grid; place-items: center; }
+.wa-badge svg { width: 26px; height: 26px; }
+.code-note { font-size: 12.5px; line-height: 1.8; border-top: 1px dashed var(--line-2); padding-top: 12px; margin: 0; }
+#codePhone { white-space: nowrap; display: inline-block; }

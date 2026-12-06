@@ -80,6 +80,37 @@
     set: function (k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
     del: function (k) { try { sessionStorage.removeItem(k); } catch (_) {} }
   };
+  // الجوال: 05xxxxxxxx ← 9665xxxxxxxx (نفس منطق قاعدة البيانات)
+  U.phone = function (v) {
+    var d = U.digits(v);
+    if (/^05\d{8}$/.test(d)) return '966' + d.slice(1);
+    if (/^5\d{8}$/.test(d)) return '966' + d;
+    if (/^00/.test(d)) return d.slice(2);
+    return d;
+  };
+  U.phoneOk = function (p) { return /^[1-9]\d{7,14}$/.test(p) && (!/^966/.test(p) || /^9665\d{8}$/.test(p)); };
+  // للعرض: 966501234567 ← 050 123 4567
+  U.phoneLocal = function (p) {
+    p = String(p || '');
+    if (/^9665\d{8}$/.test(p)) { var l = '0' + p.slice(3); return l.slice(0, 3) + ' ' + l.slice(3, 6) + ' ' + l.slice(6); }
+    return p ? '+' + p : '';
+  };
+  U.waLink = function (phone, text) { return 'https://wa.me/' + String(phone || '') + (text ? '?text=' + encodeURIComponent(text) : ''); };
+  // كلمة مرور عشوائية سهلة القراءة: Kq7m-x3Tp-9Rv
+  U.genPassword = function () {
+    var a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', v;
+    do {
+      var b = new Uint32Array(11); crypto.getRandomValues(b); v = '';
+      for (var i = 0; i < 11; i++) { v += a[b[i] % a.length]; if (i === 3 || i === 7) v += '-'; }
+    } while (!(/\d/.test(v) && /[a-z]/.test(v) && /[A-Z]/.test(v)));
+    return v;
+  };
+  U.copy = function (text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
+    var t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+    t.remove(); return Promise.resolve(ok);
+  };
   U.STATUS = { pending: 'بانتظار المراجعة', approved: 'معتمد', returned: 'مطلوب تعديل' };
   U.KIND = { daily: 'يومي', weekly: 'أسبوعي' };
 
@@ -131,11 +162,7 @@
     if (/Could not find the (function|table)|schema cache/i.test(m)) return 'قاعدة البيانات غير مجهزة. شغّل ملف supabase.sql في Supabase';
     if (/Failed to fetch|NetworkError|network|Load failed/i.test(m)) return 'تعذر الاتصال. تأكد من الإنترنت وحاول مرة ثانية';
     if (/Invalid login credentials/i.test(m)) return 'الإيميل أو كلمة المرور غير صحيحة';
-    if (/duplicate key|23505/i.test(m)) return 'الرقم الوظيفي مستخدم لموظف ثاني';
     if (/not admin|42501|permission denied/i.test(m)) return 'ما عندك صلاحية لهذه العملية';
-    if (/staff_emp_no_check/.test(m)) return 'الرقم الوظيفي من 2 إلى 8 أرقام';
-    if (/staff_email_check/.test(m)) return 'الإيميل غير صحيح';
-    if (/staff_full_name_check/.test(m)) return 'الاسم من 2 إلى 80 حرف';
     return m || 'صار خطأ غير متوقع';
   }
   function guard(fn) {
@@ -162,15 +189,13 @@
       files: (r.report_files || []).map(function (f) { return { id: f.id, path: f.path, name: f.file_name, type: f.file_type, size: Number(f.file_size) }; })
     };
   }
-  function mapStaff(s) {
-    return { empNo: s.emp_no, name: s.full_name, dept: s.dept, title: s.job_title, email: s.email, active: s.active,
-             lockedUntil: s.locked_until, lastLogin: s.last_login_at, createdAt: s.created_at };
-  }
 
   var Live = {
     mode: 'live',
-    requestCode: function (emp) { return rpc('request_code', { p_emp: emp, p_device: U.device() }); },
-    verifyCode: function (emp, code) { return rpc('verify_code', { p_emp: emp, p_code: code, p_device: U.device() }); },
+    publicInfo: function () { return rpc('public_info'); },
+    loginStart: function (user, pass) { return rpc('login_start', { p_user: user, p_pass: pass, p_device: U.device() }); },
+    loginResend: function (challenge) { return rpc('login_resend', { p_challenge: challenge }); },
+    loginVerify: function (challenge, code) { return rpc('login_verify', { p_challenge: challenge, p_code: code, p_device: U.device() }); },
     sessionInfo: function (tok) { return rpc('session_info', { p_token: tok }); },
     signOut: function (tok) { return rpc('sign_out', { p_token: tok }); },
     myReports: function (tok) { return rpc('my_reports', { p_token: tok }); },
@@ -211,17 +236,14 @@
       }).then(q).then(function (rows) { return rows.map(mapReport); });
     },
     staff: function () {
-      return client().then(function (c) { return c.from('staff').select('*').order('emp_no'); }).then(q).then(function (rows) { return rows.map(mapStaff); });
+      return rpc('admin_staff').then(function (res) {
+        if (!res || !res.ok) throw new Error((res && res.message) || 'تعذر تحميل الموظفين');
+        return res.staff || [];
+      });
     },
-    saveStaff: function (s, original) {
-      var row = { emp_no: s.empNo, full_name: s.name, dept: s.dept, job_title: s.title, email: s.email, active: s.active };
-      return client().then(function (c) {
-        return original ? c.from('staff').update(row).eq('emp_no', original).select() : c.from('staff').insert(row).select();
-      }).then(q).then(function (rows) { return { ok: true, staff: mapStaff(rows[0]) }; });
-    },
-    deleteStaff: function (empNo) {
-      return client().then(function (c) { return c.from('staff').delete().eq('emp_no', empNo); }).then(q).then(function () { return { ok: true }; });
-    },
+    saveStaff: function (s, original) { return rpc('admin_save_staff', { p: s, p_orig: original || null }); },
+    deleteStaff: function (empNo) { return rpc('admin_delete_staff', { p_emp: empNo }); },
+    resetPassword: function (empNo) { return rpc('admin_reset_password', { p_emp: empNo }); },
     review: function (id, decision, note) { return rpc('admin_review', { p_id: id, p_decision: decision, p_note: note || '' }); },
     approveMany: function (ids) { return rpc('admin_approve_many', { p_ids: ids }); },
     deleteReport: function (id) {
@@ -238,14 +260,14 @@
         return r.data.signedUrl;
       });
     },
-    sendWelcome: function (empNo) { return rpc('admin_send_welcome', { p_emp: empNo }); },
-    remind: function (day) { return rpc('admin_remind', { p_day: day }); },
     unlock: function (empNo) { return rpc('admin_unlock', { p_emp: empNo }); },
     signOutStaff: function (empNo) { return rpc('admin_sign_out_staff', { p_emp: empNo }); },
     importStaff: function (rows) { return rpc('admin_import_staff', { p_rows: rows }); },
     settings: function () { return rpc('admin_settings'); },
     saveSetting: function (k, v) { return rpc('admin_save_setting', { p_key: k, p_value: v }); },
-    testMail: function () { return rpc('admin_test_mail'); },
+    saveWaToken: function (t) { return rpc('admin_save_wa_token', { p_token: t }); },
+    testWhatsapp: function (phone) { return rpc('admin_test_whatsapp', { p_phone: phone }); },
+    waLog: function () { return rpc('admin_wa_log'); },
     addAdmin: function (email) { return rpc('admin_add', { p_email: email }); },
     log: function () {
       return client().then(function (c) { return c.from('audit_log').select('*').order('id', { ascending: false }).limit(300); }).then(q);

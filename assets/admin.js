@@ -152,10 +152,10 @@
 
     // اللي ما أرسلوا
     var missing = act.filter(function (s) { return !sent[s.empNo]; });
-    $('#remindBtn').disabled = !missing.length || !isWorkday(day) || U.diffDays(S.today, day) > 7;
     $('#missingList').innerHTML = missing.length ? missing.map(function (s) {
       return '<li><span class="avatar">' + U.esc(initials(s.name)) + '</span><div class="t"><b>' + U.esc(s.name) + '</b><small><span class="num">' + U.esc(s.empNo) + '</span> · ' + U.esc(s.dept || '—') + '</small></div>' +
-        (s.email ? '' : '<span class="chip missing plain">بدون إيميل</span>') + '</li>';
+        (isWorkday(day) ? '<a class="btn wa sm" target="_blank" rel="noopener noreferrer" title="تذكير على واتساب" href="' +
+          U.esc(U.waLink(s.phone, 'السلام عليكم ' + s.name.split(' ')[0] + '، تذكير بتقرير ' + U.longDate(day) + ' في بوابة التقارير:\n' + siteUrl())) + '">تذكير</a>' : '') + '</li>';
     }).join('') : '<li class="empty">' + (act.length ? 'الكل أرسل تقريره' : 'ما فيه موظفين نشطين') + '</li>';
 
     // الأقسام
@@ -184,19 +184,6 @@
     if (v < S.loadedFrom) { S.filter.from = v; $('#fFrom').value = v; refresh(); } else renderOverview();
   });
   $('#ovRefresh').addEventListener('click', function () { var b = this; UI.busy(b, true); refresh().then(function () { UI.busy(b, false); UI.toast('تم التحديث'); }); });
-
-  $('#remindBtn').addEventListener('click', function () {
-    var btn = this, day = S.ovDate;
-    UI.confirm('تذكير بالإيميل', 'بنرسل تذكير لكل موظف نشط ما أرسل تقرير ' + U.longDate(day) + '. الموظف ما يوصله أكثر من تذكير واحد لنفس اليوم.', 'إرسال').then(function (ok) {
-      if (!ok) return;
-      UI.busy(btn, true);
-      Api.remind(day).then(function (res) {
-        UI.busy(btn, false);
-        if (!res || !res.ok) { UI.toast((res && res.message) || 'تعذر الإرسال', 'bad'); return; }
-        UI.toast('أرسلنا ' + res.sent + ' تذكير' + (res.skipped ? ' · تخطينا ' + res.skipped + ' (بدون إيميل أو وصلهم تذكير)' : ''), 'ok', 5000);
-      });
-    });
-  });
 
   /* ============================ التقارير ============================ */
 
@@ -342,6 +329,7 @@
     var r = S.reports.filter(function (x) { return x.id === id; })[0];
     if (!r) return;
     var idx = list.map(function (x) { return x.id; }).indexOf(id);
+    var emp = staffBy(r.empNo);
     var html =
       '<div class="drawer-head"><div class="grow"><div class="row gap-s wrap"><h3>' + U.esc(r.name) + '</h3><span class="chip ' + r.status + '">' + U.STATUS[r.status] + '</span></div>' +
       '<div class="faint" style="font-size:13px"><span class="num">' + U.esc(r.empNo) + '</span> · ' + U.esc(r.dept || '—') + ' · تقرير ' + U.KIND[r.kind] + ' · ' + U.esc(U.period(r)) + '</div></div>' +
@@ -358,6 +346,9 @@
         }).join('') : '') +
         '<div class="timeline"><span>أُرسل ' + U.esc(U.stamp(r.submittedAt)) + (r.revision > 1 ? ' · بعد ' + (r.revision - 1) + ' تعديل' : '') + '</span>' +
           (r.reviewedAt ? '<span>' + (r.status === 'approved' ? 'اعتمده ' : 'راجعه ') + U.esc(r.reviewedBy || '') + ' · ' + U.esc(U.stamp(r.reviewedAt)) + '</span>' : '') + '</div>' +
+        (r.status === 'returned' && emp && emp.phone ? '<a class="btn wa sm notify" target="_blank" rel="noopener noreferrer" href="' +
+          U.esc(U.waLink(emp.phone, 'السلام عليكم ' + emp.name.split(' ')[0] + '، رجّعنا لك تقرير ' + U.period(r) + ' (' + r.ref + ') بملاحظة:\n' + r.note + '\n\nعدّله من هنا: ' + siteUrl())) +
+          '">إبلاغه على واتساب</a>' : '') +
       '</div>' +
       '<div class="drawer-foot stack">' +
         (r.status !== 'approved'
@@ -411,7 +402,7 @@
           UI.busy(b, false);
           if (!res || !res.ok) { UI.toast((res && res.message) || 'تعذر الحفظ', 'bad'); return; }
           r.status = dec; r.note = note; r.reviewedAt = new Date().toISOString();
-          UI.toast(dec === 'approved' ? 'تم الاعتماد' : dec === 'returned' ? (res.emailed ? 'رجع للموظف ووصله إيميل' : 'رجع للموظف') : 'رجع لقائمة المراجعة', 'ok');
+          UI.toast(dec === 'approved' ? 'تم الاعتماد' : dec === 'returned' ? 'رجع للموظف. يشوف ملاحظتك أول ما يدخل' : 'رجع لقائمة المراجعة', 'ok');
           var next = idx >= 0 && dec === 'approved' ? list.slice(idx + 1).filter(function (x) { return x.status === 'pending'; })[0] : null;
           refresh().then(function () {
             if (next) openReport(next.id, S.view.some(function (x) { return x.id === next.id; }) ? S.view : list);
@@ -435,11 +426,15 @@
   /* ============================ الموظفين ============================ */
 
   function workdaysBetween(from, to) { var n = 0, d = from; while (d <= to) { if (isWorkday(d)) n++; d = U.addDays(d, 1); } return n; }
+  function siteUrl() { return (S.settings && S.settings.site_url) || (location.origin + location.pathname.replace(/admin\.html$/, '')); }
+  function companyName() { return (S.settings && S.settings.company_name) || 'مرصد'; }
 
   function renderStaff() {
     var q = norm($('#pQ').value.trim());
-    var list = S.staff.filter(function (s) { return !q || norm([s.empNo, s.name, s.dept, s.title, s.email].join(' ')).indexOf(q) >= 0; });
     var act = S.staff.filter(function (s) { return s.active; }).length;
+    var list = S.staff.filter(function (s) {
+      return !q || norm([s.empNo, s.name, s.username, s.dept, s.title, s.phone, U.phoneLocal(s.phone)].join(' ')).indexOf(q) >= 0;
+    });
     $('#peopleCount').textContent = S.staff.length + ' موظف · ' + act + ' نشط';
     $('#staffEmpty').classList.toggle('hidden', S.staff.length > 0);
     var from = U.addDays(S.today, -29), counts = {};
@@ -448,19 +443,19 @@
       var start = s.createdAt && String(s.createdAt).slice(0, 10) > from ? String(s.createdAt).slice(0, 10) : from;
       var wd = workdaysBetween(start, S.today), n = counts[s.empNo] || 0;
       var p = wd ? Math.min(100, Math.round(n / wd * 100)) : 0;
-      var locked = s.lockedUntil && new Date(s.lockedUntil) > new Date();
+      var locked = s.lockedMin > 0;
       return '<tr class="click' + (s.active ? '' : ' off') + '" data-emp="' + U.esc(s.empNo) + '">' +
-        '<td class="who"><b>' + U.esc(s.name) + (s.active ? '' : ' <span class="chip plain">موقوف</span>') + (locked ? ' <span class="chip missing plain">مقفل مؤقتاً</span>' : '') + '</b>' +
-          '<small><span class="num">' + U.esc(s.empNo) + '</span>' + (s.title ? ' · ' + U.esc(s.title) : '') + '</small></td>' +
+        '<td class="who"><b>' + U.esc(s.name) + (s.active ? '' : ' <span class="chip plain">موقوف</span>') + (locked ? ' <span class="chip missing plain">مقفل ' + s.lockedMin + ' د</span>' : '') + '</b>' +
+          '<small><span class="num">' + U.esc(s.empNo) + '</span> · <span class="num" dir="ltr">' + U.esc(s.username) + '</span>' + (s.title ? ' · ' + U.esc(s.title) : '') + '</small></td>' +
         '<td class="hide-sm">' + U.esc(s.dept || '—') + '</td>' +
-        '<td class="hide-md">' + (s.email ? '<span class="num" style="font-size:13px">' + U.esc(s.email) + '</span>' : '<span class="chip plain">الرمز للإدارة</span>') + '</td>' +
+        '<td class="hide-md"><span class="num" dir="ltr" style="font-size:13px">' + U.esc(U.phoneLocal(s.phone)) + '</span></td>' +
         '<td class="hide-sm faint" style="font-size:12.5px">' + (s.lastLogin ? U.esc(U.relative(s.lastLogin)) : 'ما دخل') + '</td>' +
         '<td>' + (s.active && wd ? '<div class="rate"><div class="track"><i class="' + (p >= 80 ? '' : p >= 50 ? 'mid' : 'low') + '" style="width:' + p + '%"></i></div><span class="num">' + p + '%</span></div>' : '—') + '</td>' +
         '<td class="acts"><div class="menu"><button class="btn plain sm" data-menu aria-label="خيارات">⋯</button><div class="menu-list">' +
           '<button data-a="edit">تعديل البيانات</button>' +
           '<button data-a="reports">عرض تقاريره</button>' +
-          (s.email ? '<button data-a="welcome">إرسال رسالة ترحيب</button>' : '') +
-          (locked ? '<button data-a="unlock">فك القفل المؤقت</button>' : '') +
+          '<button data-a="reset">كلمة مرور جديدة</button>' +
+          (locked ? '<button data-a="unlock">فك الإيقاف المؤقت</button>' : '') +
           '<button data-a="signout">إنهاء جلساته المفتوحة</button>' +
           '<button data-a="delete" class="danger">حذف الموظف</button>' +
         '</div></div></td></tr>';
@@ -468,14 +463,14 @@
     $$('#staffTable tbody tr').forEach(function (tr) {
       tr.addEventListener('click', function (e) {
         if (e.target.closest('.menu')) return;
-        staffForm(S.staff.filter(function (s) { return s.empNo === tr.dataset.emp; })[0]);
+        staffForm(staffBy(tr.dataset.emp));
       });
     });
     $$('#staffTable [data-menu]').forEach(function (b) {
       b.addEventListener('click', function (e) {
         e.stopPropagation();
         var m = b.parentNode, open = m.classList.contains('open');
-        $$('.menu.open').forEach(function (x) { x.classList.remove('open'); });
+        closeMenus();
         if (!open) { m.classList.add('open'); placeMenu(b, m.querySelector('.menu-list')); }
       });
     });
@@ -483,10 +478,12 @@
       b.addEventListener('click', function (e) {
         e.stopPropagation();
         b.closest('.menu').classList.remove('open');
-        staffAction(b.dataset.a, S.staff.filter(function (s) { return s.empNo === b.closest('tr').dataset.emp; })[0]);
+        staffAction(b.dataset.a, staffBy(b.closest('tr').dataset.emp));
       });
     });
   }
+  function staffBy(empNo) { return S.staff.filter(function (s) { return s.empNo === empNo; })[0]; }
+
   // القائمة تطلع فوق الجدول، وتنفتح لفوق لو ما في مكان تحت
   function placeMenu(btn, list) {
     var r = btn.getBoundingClientRect(), h = list.offsetHeight, w = list.offsetWidth, gap = 4;
@@ -507,9 +504,18 @@
     if (!s) return;
     if (a === 'edit') return staffForm(s);
     if (a === 'reports') { $('#fQ').value = s.empNo; S.filter.q = s.empNo; setStatusFilter(''); location.hash = '#reports'; return; }
-    if (a === 'welcome') return Api.sendWelcome(s.empNo).then(function (r) { UI.toast(r && r.ok ? 'أرسلنا رسالة الترحيب إلى ' + s.email : (r && r.message) || 'تعذر الإرسال', r && r.ok ? 'ok' : 'bad'); });
-    if (a === 'unlock') return Api.unlock(s.empNo).then(function (r) { UI.toast(r && r.ok ? 'انفك القفل' : (r && r.message) || 'تعذر', r && r.ok ? 'ok' : 'bad'); refresh(); });
+    if (a === 'unlock') return Api.unlock(s.empNo).then(function (r) { UI.toast(r && r.ok ? 'انفك الإيقاف' : (r && r.message) || 'تعذر', r && r.ok ? 'ok' : 'bad'); refresh(); });
     if (a === 'signout') return Api.signOutStaff(s.empNo).then(function (r) { UI.toast(r && r.ok ? 'انتهت ' + (r.count || 0) + ' جلسة' : (r && r.message) || 'تعذر', r && r.ok ? 'ok' : 'bad'); });
+    if (a === 'reset') {
+      return UI.confirm('كلمة مرور جديدة لـ ' + s.name, 'بنولّد كلمة مرور جديدة، والقديمة ما تشتغل بعدها. لو الموظف داخل الحين، بيطلع من حسابه.', 'توليد').then(function (ok) {
+        if (!ok) return;
+        Api.resetPassword(s.empNo).then(function (r) {
+          if (!r || !r.ok) return UI.toast((r && r.message) || 'تعذر', 'bad');
+          showCredentials(r.staff || s, r.password, 'كلمة المرور الجديدة');
+          refresh();
+        });
+      });
+    }
     if (a === 'delete') {
       return UI.confirm('حذف ' + s.name, 'بينحذف الموظف وما يقدر يدخل. تقاريره السابقة تبقى محفوظة. لو تبي توقفه مؤقتاً استخدم "إيقاف" من التعديل.', 'حذف', true).then(function (ok) {
         if (!ok) return;
@@ -518,89 +524,164 @@
     }
   }
 
+  // بيانات الدخول بعد الإضافة أو تغيير كلمة المرور: تظهر مرة وحدة، والنظام ما يحفظها بشكل مقروء
+  function credText(s, pass) {
+    return 'السلام عليكم ' + String(s.name || '').split(' ')[0] + '،\n' +
+      'هذي بيانات دخولك لبوابة تقارير ' + companyName() + ':\n\n' +
+      'الرابط: ' + siteUrl() + '\n' +
+      'اسم المستخدم: ' + s.username + '\n' +
+      'كلمة المرور: ' + pass + '\n\n' +
+      'بعد كلمة المرور يوصلك رمز تحقق على واتساب هذا الرقم. لا تعطي كلمة المرور أو الرمز لأي أحد.';
+  }
+  function showCredentials(s, pass, title) {
+    var m = UI.modal(
+      '<h3>' + U.esc(title || 'بيانات الدخول') + '</h3>' +
+      '<p class="muted">انسخها أو أرسلها للموظف الحين. كلمة المرور محفوظة مشفّرة، فما تقدر تشوفها مرة ثانية (تقدر تولّد وحدة جديدة أي وقت).</p>' +
+      '<div class="cred">' +
+        '<div><span>الموظف</span><b>' + U.esc(s.name) + '</b></div>' +
+        '<div><span>اسم المستخدم</span><b class="num" dir="ltr">' + U.esc(s.username) + '</b></div>' +
+        '<div><span>كلمة المرور</span><b class="num pass" dir="ltr">' + U.esc(pass) + '</b></div>' +
+        '<div><span>جوال الواتساب</span><b class="num" dir="ltr">' + U.esc(U.phoneLocal(s.phone)) + '</b></div>' +
+      '</div>' +
+      '<div class="row end gap wrap">' +
+        '<button class="btn ghost" id="credCopy">نسخ</button>' +
+        '<a class="btn wa" id="credWa" target="_blank" rel="noopener noreferrer" href="' + U.esc(U.waLink(s.phone, credText(s, pass))) + '">إرسال له على واتساب</a>' +
+        '<button class="btn primary" data-close>تم</button>' +
+      '</div>', { noFocus: true });
+    $('#credCopy', m.el).addEventListener('click', function () {
+      U.copy(credText(s, pass)).then(function (ok) { UI.toast(ok ? 'تم النسخ' : 'ما قدرنا ننسخ. حدد النص وانسخه يدوي', ok ? 'ok' : 'bad'); });
+    });
+  }
+
   function staffForm(s) {
     var depts = {}; S.staff.forEach(function (x) { if (x.dept) depts[x.dept] = 1; });
     var m = UI.modal(
       '<h3>' + (s ? 'تعديل بيانات الموظف' : 'إضافة موظف') + '</h3>' +
-      '<form class="stack" id="sf" novalidate><div class="form-grid">' +
-        '<label class="field"><span>الرقم الوظيفي <small>2 إلى 8 أرقام</small></span><input class="input ltr num" id="sfNo" inputmode="numeric" maxlength="8" value="' + U.esc(s ? s.empNo : '') + '"></label>' +
+      '<form class="stack" id="sf" novalidate autocomplete="off"><div class="form-grid">' +
         '<label class="field"><span>الاسم</span><input class="input" id="sfName" maxlength="80" value="' + U.esc(s ? s.name : '') + '"></label>' +
+        '<label class="field"><span>الرقم الوظيفي <small>2 إلى 8 أرقام</small></span><input class="input ltr num" id="sfNo" inputmode="numeric" maxlength="8" value="' + U.esc(s ? s.empNo : '') + '"></label>' +
         '<label class="field"><span>القسم</span><input class="input" id="sfDept" maxlength="60" list="deptList" value="' + U.esc(s ? s.dept : '') + '"></label>' +
         '<label class="field"><span>المسمى الوظيفي</span><input class="input" id="sfTitle" maxlength="60" value="' + U.esc(s ? s.title : '') + '"></label>' +
       '</div>' +
       '<datalist id="deptList">' + Object.keys(depts).map(function (d) { return '<option value="' + U.esc(d) + '">'; }).join('') + '</datalist>' +
-      '<label class="field"><span>الإيميل <small>يوصله عليه رمز الدخول. لو تركته فاضي يروح الرمز لإيميل الإدارة</small></span><input class="input ltr" id="sfEmail" type="email" dir="ltr" maxlength="120" value="' + U.esc(s ? s.email : '') + '"></label>' +
+      '<label class="field"><span>جوال الواتساب <small>يوصله عليه رمز الدخول</small></span><input class="input ltr num" id="sfPhone" inputmode="tel" dir="ltr" maxlength="20" placeholder="05XXXXXXXX" value="' + U.esc(s ? U.phoneLocal(s.phone).replace(/ /g, '') : '') + '"></label>' +
+      '<div class="cred-box stack">' +
+        '<b class="cred-title">بيانات الدخول</b>' +
+        '<label class="field"><span>اسم المستخدم <small>حروف إنجليزية وأرقام و . _ -</small></span><input class="input ltr" id="sfUser" dir="ltr" maxlength="32" autocapitalize="none" spellcheck="false" placeholder="مثال: sara.q" value="' + U.esc(s ? s.username : '') + '"></label>' +
+        '<div class="field"><label for="sfPass">كلمة المرور ' + (s ? '<small>اتركها فاضية لو ما تبي تغيّرها</small>' : '<small>8 أحرف على الأقل، حروف وأرقام</small>') + '</label>' +
+          '<div class="row gap-s"><input class="input ltr num grow" id="sfPass" dir="ltr" maxlength="64" autocomplete="new-password" spellcheck="false" value="' + (s ? '' : U.esc(U.genPassword())) + '">' +
+          '<button type="button" class="btn ghost sm" id="sfGen" title="توليد كلمة مرور قوية">توليد</button></div></div>' +
+      '</div>' +
       '<label class="switch"><input type="checkbox" id="sfActive"' + (!s || s.active ? ' checked' : '') + '> الحساب نشط ويقدر يدخل</label>' +
-      (s ? '' : '<label class="switch"><input type="checkbox" id="sfWelcome" checked> أرسل له رسالة ترحيب برقمه ورابط الموقع</label>') +
       '<p class="form-msg" id="sfMsg"></p>' +
       '<div class="row ' + (s ? 'between' : 'end') + ' gap sf-foot">' +
         (s ? '<button type="button" class="btn plain del-staff" id="sfDel">حذف الموظف</button>' : '') +
         '<div class="row gap"><button type="button" class="btn ghost" data-close>إلغاء</button><button class="btn primary" id="sfSave" type="submit">حفظ</button></div></div></form>');
 
     if (s) $('#sfDel', m.el).addEventListener('click', function () { m.close(); staffAction('delete', s); });
-
+    $('#sfGen', m.el).addEventListener('click', function () { var p = $('#sfPass', m.el); p.value = U.genPassword(); p.focus(); p.select(); });
     $('#sfNo', m.el).addEventListener('input', function () { var v = U.digits(this.value).slice(0, 8); if (v !== this.value) this.value = v; });
+    $('#sfUser', m.el).addEventListener('input', function () { var v = this.value.toLowerCase().replace(/\s+/g, ''); if (v !== this.value) this.value = v; });
+    // اقتراح اسم مستخدم من الرقم الوظيفي لو الحقل فاضي
+    if (!s) $('#sfNo', m.el).addEventListener('change', function () { var u = $('#sfUser', m.el); if (!u.value && this.value) u.value = 'u' + this.value; });
+
     $('#sf', m.el).addEventListener('submit', function (e) {
       e.preventDefault();
+      var msg = $('#sfMsg', m.el);
       var row = {
         empNo: U.digits($('#sfNo', m.el).value), name: $('#sfName', m.el).value.trim().replace(/\s+/g, ' '),
         dept: $('#sfDept', m.el).value.trim(), title: $('#sfTitle', m.el).value.trim(),
-        email: $('#sfEmail', m.el).value.trim().toLowerCase(), active: $('#sfActive', m.el).checked
+        phone: U.phone($('#sfPhone', m.el).value), username: $('#sfUser', m.el).value.trim().toLowerCase(),
+        password: $('#sfPass', m.el).value, active: $('#sfActive', m.el).checked
       };
-      var msg = $('#sfMsg', m.el);
-      if (!/^\d{2,8}$/.test(row.empNo)) { msg.textContent = 'الرقم الوظيفي من 2 إلى 8 أرقام'; return; }
       if (row.name.length < 2) { msg.textContent = 'اكتب اسم الموظف'; return; }
-      if (row.email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(row.email)) { msg.textContent = 'الإيميل غير صحيح'; return; }
-      var btn = $('#sfSave', m.el), welcome = $('#sfWelcome', m.el);
+      if (!/^\d{2,8}$/.test(row.empNo)) { msg.textContent = 'الرقم الوظيفي من 2 إلى 8 أرقام'; return; }
+      if (!U.phoneOk(row.phone)) { msg.textContent = 'رقم الجوال غير صحيح. اكتبه مثل 0501234567'; return; }
+      if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(row.username)) { msg.textContent = 'اسم المستخدم من 3 إلى 32: حروف إنجليزية وأرقام و . _ -'; return; }
+      if (!s && !row.password) { msg.textContent = 'اكتب كلمة المرور أو اضغط توليد'; return; }
+      if (row.password && (row.password.length < 8 || !/\d/.test(row.password) || !/\D/.test(row.password))) { msg.textContent = 'كلمة المرور 8 أحرف على الأقل، فيها حروف وأرقام'; return; }
+      if (row.password && row.password.toLowerCase().indexOf(row.username) >= 0) { msg.textContent = 'كلمة المرور لازم ما تحتوي اسم المستخدم'; return; }
+      var btn = $('#sfSave', m.el);
       UI.busy(btn, true);
       Api.saveStaff(row, s ? s.empNo : null).then(function (res) {
         UI.busy(btn, false);
         if (!res || !res.ok) { msg.textContent = (res && res.message) || 'تعذر الحفظ'; return; }
         m.close();
-        UI.toast(s ? 'تم حفظ التعديل' : 'انضاف ' + row.name, 'ok');
-        if (welcome && welcome.checked && row.email) {
-          Api.sendWelcome(row.empNo).then(function (r) { if (!r || !r.ok) UI.toast('رسالة الترحيب: ' + ((r && r.message) || 'تعذر الإرسال'), 'bad', 5000); });
-        }
+        if (row.password) showCredentials(res.staff, row.password, s ? 'كلمة المرور الجديدة' : 'انضاف ' + res.staff.name);
+        else UI.toast('تم حفظ التعديل', 'ok');
         refresh();
       });
     });
   }
 
-  // الاستيراد: نسخ ولصق من Excel (أعمدة: الرقم، الاسم، القسم، المسمى، الإيميل)
+  // الاستيراد: نسخ ولصق من Excel
+  // الأعمدة: الرقم الوظيفي · الاسم · القسم · المسمى · الجوال · اسم المستخدم · كلمة المرور (اختيارية)
   $('#importBtn').addEventListener('click', function () {
     var m = UI.modal(
       '<h3>استيراد موظفين</h3><p class="muted">انسخ الأعمدة من Excel أو Google Sheets والصقها هنا بهذا الترتيب:<br>' +
-      '<b>الرقم الوظيفي · الاسم · القسم · المسمى · الإيميل</b>. الموظف الموجود تتحدث بياناته.</p>' +
-      '<textarea class="textarea paste" id="impText" placeholder="10452&#9;سارة العتيبي&#9;المالية&#9;محاسبة&#9;sara@company.com"></textarea>' +
+      '<b>الرقم الوظيفي · الاسم · القسم · المسمى · الجوال · اسم المستخدم · كلمة المرور</b><br>' +
+      'كلمة المرور اختيارية: لو تركتها فاضية للموظف الجديد، النظام يولّد له وحدة وتطلع لك بعد الاستيراد. الموظف الموجود تتحدث بياناته وتبقى كلمة مروره.</p>' +
+      '<textarea class="textarea paste" id="impText" placeholder="10452&#9;سارة العتيبي&#9;المالية&#9;محاسبة&#9;0501234567&#9;sara.o"></textarea>' +
       '<div id="impPrev"></div><p class="form-msg" id="impMsg"></p>' +
       '<div class="row end gap"><button class="btn ghost" data-close>إلغاء</button><button class="btn primary" id="impGo" disabled>استيراد</button></div>', { wide: true });
     var rows = [];
     $('#impText', m.el).addEventListener('input', function () {
       rows = this.value.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
-        var c = l.split(l.indexOf('\t') >= 0 ? '\t' : /[,،;]/).map(function (x) { return x.trim().replace(/^"|"$/g, ''); });
-        var r = { empNo: U.digits(c[0]), name: c[1] || '', dept: c[2] || '', title: c[3] || '', email: (c[4] || '').toLowerCase(), active: true };
-        r.bad = !/^\d{2,8}$/.test(r.empNo) ? 'الرقم' : r.name.length < 2 ? 'الاسم' : r.email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(r.email) ? 'الإيميل' : '';
+        var c = l.split(/\t|;|,(?=\S)/).map(function (x) { return x.trim(); });
+        var r = { empNo: U.digits(c[0]), name: c[1] || '', dept: c[2] || '', title: c[3] || '', phone: U.phone(c[4] || ''),
+                  username: (c[5] || '').toLowerCase(), password: c[6] || '' };
+        r.bad = !/^\d{2,8}$/.test(r.empNo) ? 'الرقم الوظيفي' : r.name.length < 2 ? 'الاسم' : !U.phoneOk(r.phone) ? 'الجوال'
+          : !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(r.username) ? 'اسم المستخدم'
+          : r.password && (r.password.length < 8 || !/\d/.test(r.password) || !/\D/.test(r.password) || r.password.toLowerCase().indexOf(r.username) >= 0) ? 'كلمة المرور' : '';
         return r;
-      }).filter(function (r) { return !/^(الرقم|رقم|emp|id)/i.test(r.name) || r.empNo; });
+      }).filter(function (r, i) { return !(i === 0 && !r.empNo); });   // سطر العناوين
       var good = rows.filter(function (r) { return !r.bad; });
-      $('#impPrev', m.el).innerHTML = rows.length ? '<div class="preview-table"><table class="table"><thead><tr><th>الرقم</th><th>الاسم</th><th>القسم</th><th>المسمى</th><th>الإيميل</th><th></th></tr></thead><tbody>' +
+      $('#impPrev', m.el).innerHTML = rows.length ? '<div class="preview-table"><table class="table"><thead><tr><th>الرقم</th><th>الاسم</th><th>القسم</th><th>الجوال</th><th>اسم المستخدم</th><th>كلمة المرور</th><th></th></tr></thead><tbody>' +
         rows.slice(0, 200).map(function (r) {
-          return '<tr class="' + (r.bad ? 'bad-row' : '') + '"><td class="num">' + U.esc(r.empNo) + '</td><td>' + U.esc(r.name) + '</td><td>' + U.esc(r.dept) + '</td><td>' + U.esc(r.title) + '</td><td class="num">' + U.esc(r.email) + '</td><td>' + (r.bad ? U.esc(r.bad) + ' غير صحيح' : '') + '</td></tr>';
-        }).join('') + '</tbody></table></div><p class="hint">' + good.length + ' صالح' + (rows.length - good.length ? ' · ' + (rows.length - good.length) + ' فيه خطأ وبيتجاهل' : '') + '</p>' : '';
+          return '<tr class="' + (r.bad ? 'bad-row' : '') + '"><td class="num">' + U.esc(r.empNo) + '</td><td>' + U.esc(r.name) + '</td><td>' + U.esc(r.dept) + '</td><td class="num" dir="ltr">' + U.esc(U.phoneLocal(r.phone)) + '</td><td class="num" dir="ltr">' + U.esc(r.username) + '</td><td class="faint">' + (r.password ? '••••••' : 'تلقائية') + '</td><td>' + (r.bad ? U.esc(r.bad) + ' غير صحيح' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div><p class="faint" style="margin-top:8px">' + good.length + ' جاهز · ' + (rows.length - good.length) + ' فيه خطأ</p>' : '';
       $('#impGo', m.el).disabled = !good.length;
     });
     $('#impGo', m.el).addEventListener('click', function () {
-      var btn = this, good = rows.filter(function (r) { return !r.bad; }).map(function (r) { return { empNo: r.empNo, name: r.name, dept: r.dept, title: r.title, email: r.email, active: true }; });
+      var btn = this, good = rows.filter(function (r) { return !r.bad; }).map(function (r) {
+        return { empNo: r.empNo, name: r.name, dept: r.dept, title: r.title, phone: r.phone, username: r.username, password: r.password };
+      });
       UI.busy(btn, true);
       Api.importStaff(good).then(function (res) {
         UI.busy(btn, false);
         if (!res || !res.ok) { $('#impMsg', m.el).textContent = (res && res.message) || 'تعذر الاستيراد'; return; }
         m.close();
-        UI.toast('تم استيراد ' + res.count + ' موظف' + (res.errors && res.errors.length ? ' · ' + res.errors.length + ' ما انضافوا' : ''), 'ok', 5000);
         refresh();
+        showImportResult(res);
       });
     });
   });
+
+  function csvCell(v) { var s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }
+
+  function showImportResult(res) {
+    var cred = res.credentials || [], errs = res.errors || [];
+    var m = UI.modal(
+      '<h3>تم استيراد ' + res.count + ' موظف</h3>' +
+      (errs.length ? '<p class="form-msg">' + errs.length + ' ما انضافوا: ' + errs.slice(0, 8).map(function (e) { return 'سطر ' + e.line + ' (' + U.esc(e.message || e.empNo) + ')'; }).join('، ') + '</p>' : '') +
+      (cred.length
+        ? '<p class="muted">هذي كلمات المرور اللي ولّدها النظام. نزّلها أو أرسلها لكل موظف الحين، لأنها ما تظهر مرة ثانية.</p>' +
+          '<div class="preview-table"><table class="table"><thead><tr><th>الموظف</th><th>اسم المستخدم</th><th>كلمة المرور</th><th></th></tr></thead><tbody>' +
+          cred.map(function (c) {
+            return '<tr><td>' + U.esc(c.name) + '</td><td class="num" dir="ltr">' + U.esc(c.username) + '</td><td class="num" dir="ltr">' + U.esc(c.password) + '</td>' +
+              '<td><a class="btn wa sm" target="_blank" rel="noopener noreferrer" href="' + U.esc(U.waLink(c.phone, credText(c, c.password))) + '">واتساب</a></td></tr>';
+          }).join('') + '</tbody></table></div>'
+        : '') +
+      '<div class="row end gap">' + (cred.length ? '<button class="btn ghost" id="credCsv">تنزيل CSV</button>' : '') + '<button class="btn primary" data-close>تم</button></div>', { wide: true, noFocus: true });
+    if (cred.length) $('#credCsv', m.el).addEventListener('click', function () {
+      var lines = [['الرقم الوظيفي', 'الاسم', 'الجوال', 'اسم المستخدم', 'كلمة المرور'].map(csvCell).join(',')].concat(cred.map(function (c) {
+        return [c.empNo, c.name, U.phoneLocal(c.phone), c.username, c.password].map(csvCell).join(',');
+      }));
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'بيانات-الدخول.csv'; document.body.appendChild(a); a.click(); a.remove();
+    });
+  }
 
   /* ============================ السجل ============================ */
 
@@ -613,7 +694,7 @@
     });
   }
   function renderLog() {
-    var tag = { security: ['أمني', 'missing'], admin: ['إداري', 'pending'], mail: ['إيميل', 'approved'] };
+    var tag = { security: ['أمني', 'missing'], admin: ['إداري', 'pending'] };
     var rows = logRows.filter(function (r) { return !S.logKind || r.kind === S.logKind; });
     $('#logList').innerHTML = rows.length ? rows.map(function (r) {
       var t = tag[r.kind] || ['', ''];
@@ -637,17 +718,21 @@
       S.settings = st;
       $('#sCompany').value = st.company_name || '';
       $('#sSite').value = st.site_url || '';
-      $('#sLogo').value = st.logo_url || '';
       $('#sDeadline').value = st.daily_deadline || '';
-      $('#sAdminMail').value = st.admin_email || '';
-      $('#sMailer').value = st.mailer_url || '';
-      $('#mailerState').innerHTML = st.mailer ? '<span class="chip approved">مفعّلة</span>' : '<span class="chip missing">غير مفعّلة</span>';
+      $('#sWaPhoneId').value = st.wa_phone_id || '';
+      $('#sWaTemplate').value = st.wa_template || '';
+      $('#sWaLang').value = st.wa_lang || '';
+      $('#sWaVersion').value = st.wa_api_version || '';
+      $('#sWaToken').value = '';
+      $('#sWaToken').placeholder = st.wa_token_set ? 'محفوظ (آخره ' + st.wa_token_tail + '). اتركه فاضي لو ما تبي تغيّره' : 'الصق التوكن هنا';
+      $('#waState').innerHTML = st.wa ? '<span class="chip approved">مفعّل</span>' : '<span class="chip missing">غير مفعّل</span>';
+      loadWaLog();
     });
   }
 
   function saveMany(pairs, btn) {
     var changed = pairs.filter(function (p) { return String(S.settings[p[0]] || '') !== p[1]; });
-    if (!changed.length) { UI.toast('ما فيه تغيير'); return Promise.resolve(); }
+    if (!changed.length) return Promise.resolve('same');
     UI.busy(btn, true);
     var chain = Promise.resolve(true);
     changed.forEach(function (p) {
@@ -659,26 +744,79 @@
         });
       });
     });
-    return chain.then(function (ok) {
-      UI.busy(btn, false);
-      if (ok) { UI.toast('تم الحفظ', 'ok'); fillSettings(); if (pairs[0][0] === 'company_name') $('#companyName').textContent = pairs[0][1]; }
-    });
+    return chain.then(function (ok) { UI.busy(btn, false); return ok; });
   }
+  function done(ok, btn) {
+    if (ok === 'same') { UI.toast('ما فيه تغيير'); return; }
+    if (ok) { UI.toast('تم الحفظ', 'ok'); fillSettings(); }
+  }
+
   $('#setForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    saveMany([['company_name', $('#sCompany').value.trim()], ['site_url', $('#sSite').value.trim()],
-              ['logo_url', $('#sLogo').value.trim()], ['daily_deadline', $('#sDeadline').value]], $('#setSave'));
+    var name = $('#sCompany').value.trim();
+    saveMany([['company_name', name], ['site_url', $('#sSite').value.trim()], ['daily_deadline', $('#sDeadline').value]], $('#setSave'))
+      .then(function (ok) { done(ok); if (ok === true) $('#companyName').textContent = name; });
   });
-  $('#mailSave').addEventListener('click', function () {
-    saveMany([['mailer_url', $('#sMailer').value.trim()], ['admin_email', $('#sAdminMail').value.trim().toLowerCase()]], this);
-  });
-  $('#testMailBtn').addEventListener('click', function () {
-    var b = this; UI.busy(b, true);
-    Api.testMail().then(function (res) {
-      UI.busy(b, false);
-      UI.toast(res && res.ok ? 'أرسلنا رسالة تجريبية إلى ' + res.to + '. لو ما وصلت خلال دقيقة، راجع رابط Mailer والسر' : (res && res.message) || 'تعذر الإرسال', res && res.ok ? 'ok' : 'bad', 6000);
+
+  $('#waForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var btn = $('#waSave'), token = $('#sWaToken').value.trim();
+    saveMany([['wa_phone_id', U.digits($('#sWaPhoneId').value)], ['wa_template', $('#sWaTemplate').value.trim()],
+              ['wa_lang', $('#sWaLang').value.trim()], ['wa_api_version', $('#sWaVersion').value.trim()]], btn).then(function (ok) {
+      if (ok === false) return;
+      if (!token) return done(ok);
+      UI.busy(btn, true);
+      Api.saveWaToken(token).then(function (res) {
+        UI.busy(btn, false);
+        if (!res || !res.ok) { UI.toast((res && res.message) || 'تعذر حفظ التوكن', 'bad'); return; }
+        done(true);
+      });
     });
   });
+
+  $('#waTestForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var b = $('#waTestBtn'), phone = U.phone($('#waTestPhone').value);
+    if (!U.phoneOk(phone)) { UI.toast('رقم الجوال غير صحيح. اكتبه مثل 0501234567', 'bad'); return; }
+    UI.busy(b, true);
+    Api.testWhatsapp(phone).then(function (res) {
+      if (!res || !res.ok) { UI.busy(b, false); UI.toast((res && res.message) || 'تعذر الإرسال', 'bad'); return; }
+      UI.toast('طلع الطلب إلى ' + res.phone + '. ننتظر رد واتساب…', 'ok');
+      // pg_net يرسل بعد ثواني، فنشيّك على الرد مرتين
+      setTimeout(loadWaLog, 3500);
+      setTimeout(function () { UI.busy(b, false); loadWaLog(); }, 8000);
+    });
+  });
+  $('#waLogRefresh').addEventListener('click', loadWaLog);
+
+  var WA_STATE = { sent: ['وصل لواتساب', 'approved'], failed: ['فشل', 'missing'], pending: ['قيد الإرسال', 'pending'], unknown: ['غير معروف', 'plain'] };
+  function loadWaLog() {
+    var box = $('#waLog');
+    Api.waLog().then(function (res) {
+      if (!res || !res.ok) { box.innerHTML = '<li class="empty">' + U.esc((res && res.message) || 'تعذر التحميل') + '</li>'; return; }
+      box.innerHTML = res.log.length ? res.log.map(function (x) {
+        var st = WA_STATE[x.status] || WA_STATE.unknown, who = x.kind === 'test' ? 'تجربة' : (staffBy(x.empNo) || {}).name || x.empNo;
+        return '<li><div class="row between gap"><span><b>' + U.esc(who) + '</b> <span class="num faint" dir="ltr">' + U.esc(x.phone) + '</span></span>' +
+          '<span class="row gap-s"><span class="faint" style="font-size:12px">' + U.esc(U.relative(x.at)) + '</span><span class="chip plain ' + st[1] + '">' + st[0] + '</span></span></div>' +
+          (x.message ? '<div class="wa-err" dir="auto">' + U.esc(x.message) + '<br><span class="faint">' + U.esc(waHint(x.message)) + '</span></div>' : '') + '</li>';
+      }).join('') : '<li class="empty">ما طلعت رسائل للحين</li>';
+    });
+  }
+  // شرح مختصر لأشهر أخطاء Meta
+  function waHint(msg) {
+    var m = String(msg);
+    if (/#?190|expired|Session has expired|Invalid OAuth|access token/i.test(m)) return 'التوكن منتهي أو غلط. استخدم توكن دائم (System User) من Meta Business.';
+    if (/132001|does not exist/i.test(m)) return 'اسم القالب أو لغته ما يطابق اللي في WhatsApp Manager.';
+    if (/132000|parameters/i.test(m)) return 'القالب لازم يكون من نوع Authentication وفيه زر نسخ الرمز.';
+    if (/131030|not in allowed list|recipient/i.test(m)) return 'رقم الاختبار من Meta يرسل بس للأرقام المضافة في قائمة المستلمين، أو استخدم رقم إرسال حقيقي.';
+    if (/131047|re-engagement|24 hours/i.test(m)) return 'لازم الرسالة تكون بقالب معتمد.';
+    if (/133010|not registered/i.test(m)) return 'رقم الإرسال ما هو مسجّل في WhatsApp Cloud API.';
+    if (/131026|undeliverable/i.test(m)) return 'الرقم ما عليه واتساب أو ما يقدر يستقبل.';
+    if (/#?100|Unsupported|phone number id|Object with ID/i.test(m)) return 'Phone number ID غلط، أو التوكن ما له صلاحية عليه.';
+    if (/#?131056|pair rate/i.test(m)) return 'رسائل كثيرة لنفس الرقم. انتظر دقيقة.';
+    return '';
+  }
+
   $('#addAdminForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var v = $('#newAdmin').value.trim();

@@ -14,51 +14,82 @@
   $$('[data-mark]').forEach(function (el) { el.outerHTML = UI.mark(+el.dataset.mark, !!el.dataset.light); });
 
   /* ============================ الدخول ============================ */
+  // الخطوة 1: اسم المستخدم + كلمة المرور  ←  الخطوة 2: رمز من 6 أرقام على واتساب
 
-  var empInput = $('#empInput'), empMsg = $('#empMsg'), codeMsg = $('#codeMsg');
-  var currentEmp = '', cdLeft = 0, ttlLeft = 0, ticker = null;
+  var userInput = $('#userInput'), passInput = $('#passInput'), loginMsg = $('#loginMsg'), codeMsg = $('#codeMsg');
+  var challenge = '', cdLeft = 0, ttlLeft = 0, ticker = null, verifying = false;
 
-  empInput.addEventListener('input', function () {
-    var v = U.digits(empInput.value).slice(0, 8);
-    if (empInput.value !== v) empInput.value = v;
-    empMsg.textContent = '';
+  userInput.addEventListener('input', function () { loginMsg.textContent = ''; });
+  passInput.addEventListener('input', function () { loginMsg.textContent = ''; });
+
+  // إظهار/إخفاء كلمة المرور
+  $('#passEye').addEventListener('click', function () {
+    var show = passInput.type === 'password';
+    passInput.type = show ? 'text' : 'password';
+    this.setAttribute('aria-pressed', show ? 'true' : 'false');
+    this.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+    passInput.focus();
   });
+  // تنبيه Caps Lock
+  ['keydown', 'keyup'].forEach(function (ev) {
+    passInput.addEventListener(ev, function (e) {
+      if (e.getModifierState) $('#capsHint').classList.toggle('hidden', !e.getModifierState('CapsLock'));
+    });
+  });
+  passInput.addEventListener('blur', function () { $('#capsHint').classList.add('hidden'); });
 
-  $('#formEmp').addEventListener('submit', function (e) {
+  $('#forgotBtn').addEventListener('click', function () { $('#forgotText').classList.toggle('hidden'); });
+
+  $('#formLogin').addEventListener('submit', function (e) {
     e.preventDefault();
-    var v = U.digits(empInput.value);
-    if (!/^\d{2,8}$/.test(v)) { empMsg.textContent = 'الرقم الوظيفي من 2 إلى 8 أرقام'; empInput.focus(); return; }
-    var btn = $('#empBtn');
+    var user = userInput.value.trim(), pass = passInput.value;
+    if (!user) { loginMsg.textContent = 'اكتب اسم المستخدم'; userInput.focus(); return; }
+    if (!pass) { loginMsg.textContent = 'اكتب كلمة المرور'; passInput.focus(); return; }
+    var btn = $('#loginBtn');
     UI.busy(btn, true);
-    Api.requestCode(v).then(function (res) {
+    Api.loginStart(user, pass).then(function (res) {
       UI.busy(btn, false);
-      if (!res || !res.ok) { empMsg.textContent = (res && res.message) || 'تعذر الإرسال'; return; }
-      currentEmp = v;
+      if (!res || !res.ok) {
+        loginMsg.textContent = (res && res.message) || 'تعذر تسجيل الدخول';
+        if (res && res.code === 'BADPASS') { passInput.value = ''; passInput.focus(); }
+        return;
+      }
+      challenge = res.challenge;
       openCodeStep(res);
     });
   });
 
   var codeBox = UI.codeInput($('#codeBoxes'), 6, function (code) {
+    if (verifying) return;
+    verifying = true;
     codeBox.disable(true);
-    codeMsg.textContent = '';
-    Api.verifyCode(currentEmp, code).then(function (res) {
+    setCodeMsg('');
+    Api.loginVerify(challenge, code).then(function (res) {
+      verifying = false;
       codeBox.disable(false);
       if (!res || !res.ok) {
-        codeMsg.textContent = (res && res.message) || 'تعذر التحقق';
+        if (res && res.code === 'RESTART') { backToLogin(res.message); return; }
+        setCodeMsg((res && res.message) || 'تعذر التحقق');
         codeBox.shake(); codeBox.clear();
         return;
       }
       stopTicker();
+      passInput.value = '';
       U.session.set(SKEY, { token: res.token });
       state.token = res.token;
       state.me = res.me;
-      // آخر موعد واسم الجهة ما يرجعون مع verify_code، فنجيبهم من session_info قبل ما نعرض الصفحة
+      // آخر موعد واسم الجهة يجون من session_info
       Api.sessionInfo(res.token).then(function (info) {
         if (info && info.ok) applySession(info);
         enterApp();
       });
     });
   });
+
+  function setCodeMsg(text, info) {
+    codeMsg.textContent = text;
+    codeMsg.classList.toggle('info', !!info);
+  }
 
   function applySession(info) {
     if (info.me) state.me = info.me;
@@ -68,32 +99,40 @@
   }
 
   function openCodeStep(res) {
-    $('#formEmp').classList.add('hidden');
+    $('#formLogin').classList.add('hidden');
     $('#stepCode').classList.remove('hidden');
-    $('#codeEmp').textContent = currentEmp;
-    $('#codeTo').textContent = res.to || 'المسجّل';
-    $('#codeWho').textContent = res.viaAdmin ? 'على إيميل الإدارة (اطلبه منهم)' : 'على إيميلك';
-    codeMsg.textContent = '';
+    $('#codePhone').textContent = res.phone || '';
+    setCodeMsg(res.resent === false ? 'أرسلنا لك رمز قبل شوي. استخدمه، أو انتظر وأعد الإرسال.' : '', true);
     codeBox.clear();
-    startTicker(res.cooldown || 60, res.ttl || 600);
+    startTicker(res.cooldown || 60, res.ttl || 300);
   }
 
-  $('#changeEmp').addEventListener('click', function () {
+  function backToLogin(msg) {
     stopTicker();
+    challenge = '';
     $('#stepCode').classList.add('hidden');
-    $('#formEmp').classList.remove('hidden');
-    empInput.focus(); empInput.select();
-  });
+    $('#formLogin').classList.remove('hidden');
+    loginMsg.textContent = msg || '';
+    passInput.value = '';
+    (userInput.value ? passInput : userInput).focus();
+  }
+  $('#backBtn').addEventListener('click', function () { backToLogin(''); });
 
   $('#resendBtn').addEventListener('click', function () {
     var btn = this;
     UI.busy(btn, true);
-    Api.requestCode(currentEmp).then(function (res) {
+    Api.loginResend(challenge).then(function (res) {
       UI.busy(btn, false);
-      if (!res || !res.ok) { codeMsg.textContent = (res && res.message) || 'تعذر الإرسال'; renderTicker(); return; }
-      UI.toast('أرسلنا رمز جديد');
+      if (!res || !res.ok) {
+        if (res && res.code === 'RESTART') { backToLogin(res.message); return; }
+        setCodeMsg((res && res.message) || 'تعذر الإرسال');
+        renderTicker();
+        return;
+      }
+      setCodeMsg('');
+      if (res.resent !== false) UI.toast('أرسلنا رمز جديد على واتساب');
       codeBox.clear();
-      startTicker(res.cooldown || 60, res.ttl || 600);
+      startTicker(res.cooldown || 60, res.ttl || 300);
     });
   });
 
@@ -107,7 +146,16 @@
     var r = $('#resendBtn');
     r.disabled = cdLeft > 0;
     r.textContent = cdLeft > 0 ? 'إعادة الإرسال بعد ' + cdLeft + ' ث' : 'إعادة الإرسال';
-    $('#ttlText').innerHTML = ttlLeft > 0 ? 'الرمز صالح <span class="num">' + mmss(ttlLeft) + '</span>' : 'انتهت صلاحية الرمز. اطلب رمز جديد';
+    $('#ttlText').innerHTML = ttlLeft > 0 ? 'الرمز صالح <span class="num">' + mmss(ttlLeft) + '</span>' : 'انتهت صلاحية الرمز. اضغط إعادة الإرسال';
+  }
+
+  // اسم الجهة في صفحة الدخول
+  function showCompany() {
+    Api.publicInfo().then(function (r) {
+      if (!r || !r.ok || !r.company) return;
+      $$('.auth-brand b, .auth-mobile-brand b').forEach(function (el) { el.textContent = r.company; });
+      document.title = r.company + ' · تسجيل الدخول';
+    });
   }
 
   /* ============================ الجلسة ============================ */
@@ -135,9 +183,9 @@
 
   (function boot() {
     var saved = U.session.get(SKEY);
-    if (!saved || !saved.token) { empInput.focus(); return; }
+    if (!saved || !saved.token) { showCompany(); userInput.focus(); return; }
     Api.sessionInfo(saved.token).then(function (res) {
-      if (!res || !res.ok) { U.session.del(SKEY); empInput.focus(); return; }
+      if (!res || !res.ok) { U.session.del(SKEY); showCompany(); userInput.focus(); return; }
       state.token = saved.token;
       applySession(res);
       enterApp();

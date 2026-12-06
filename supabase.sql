@@ -5,13 +5,19 @@
 --  طريقة التشغيل:
 --    Supabase  ←  SQL Editor  ←  New query  ←  الصق الملف كامل  ←  Run
 --  تقدر تشغّله أكثر من مرة بأمان؛ ما يحذف أي موظف أو تقرير موجود.
+--  (أول مرة فقط: لو لقى جداول النظام القديم اللي كان يدخل بالإيميل، يحذفها ويبدأ من جديد)
+--
+--  طريقة دخول الموظف:
+--    1. اسم المستخدم + كلمة المرور (تعطيه إياها الإدارة)
+--    2. رمز تحقق من 6 أرقام يوصله على واتساب في رقم جواله المسجّل
+--    3. جلسة 12 ساعة
 --
 --  المحتوى:
 --    1. الجداول
---    2. دوال مساعدة (أرقام، تواريخ، حدود المحاولات، الإيميل)
---    3. دخول الموظف: الرقم الوظيفي  ←  رمز تحقق على الإيميل  ←  جلسة
+--    2. دوال مساعدة (أرقام، تواريخ، حدود المحاولات، واتساب)
+--    3. دخول الموظف
 --    4. تقارير الموظف: إرسال، تعديل، مرفقات، السجل الشخصي
---    5. دوال الإدارة: المراجعة، التذكير، الترحيب، الإعدادات
+--    5. دوال الإدارة: الموظفين، المراجعة، الإعدادات
 --    6. الصلاحيات (RLS) والتخزين
 -- =====================================================================
 
@@ -20,33 +26,67 @@ create extension if not exists pg_net   with schema extensions;
 
 
 -- ---------------------------------------------------------------------
+-- 0. الانتقال من النظام القديم (دخول بالإيميل) — يشتغل مرة وحدة فقط
+-- ---------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public.staff') is not null and not exists (
+       select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'staff' and column_name = 'username') then
+    drop table if exists public.staff_codes, public.staff_sessions, public.report_files, public.reports,
+                         public.upload_slots, public.ref_seq, public.rate_limits, public.audit_log,
+                         public.reminder_log, public.staff cascade;
+    delete from public.app_config where key in ('mailer_url', 'mailer_secret', 'admin_email');
+    raise notice 'حُذفت بيانات النظام القديم';
+  end if;
+end $$;
+
+drop function if exists public.request_code(text, text);
+drop function if exists public.verify_code(text, text, text);
+drop function if exists public.admin_send_welcome(text);
+drop function if exists public.admin_remind(date);
+drop function if exists public.admin_test_mail();
+drop function if exists public._mail(jsonb);
+drop function if exists public._mailer_ready();
+drop function if exists public._mask_email(text);
+drop function if exists public._norm_staff_insert();
+
+
+-- ---------------------------------------------------------------------
 -- 1. الجداول
 -- ---------------------------------------------------------------------
 
--- الموظفين. الرقم الوظيفي من 2 إلى 8 أرقام ويُحفظ كنص (عشان الأصفار في البداية).
+-- الموظفين
+--   emp_no    الرقم الوظيفي (2 إلى 8 أرقام، نص عشان الأصفار في البداية)
+--   username  اسم المستخدم للدخول (حروف إنجليزية صغيرة وأرقام و . _ -)
+--   phone     جوال الواتساب بالصيغة الدولية بدون + (مثال 966501234567)
+--   pass_hash كلمة المرور مشفّرة bcrypt (ما تنحفظ كنص أبداً)
 create table if not exists public.staff (
-  emp_no        text primary key check (emp_no ~ '^[0-9]{2,8}$'),
-  full_name     text not null check (char_length(full_name) between 2 and 80),
-  dept          text not null default '' check (char_length(dept) <= 60),
-  job_title     text not null default '' check (char_length(job_title) <= 60),
-  email         text not null default '' check (email = '' or (char_length(email) <= 120 and email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]{2,}$')),
-  active        boolean not null default true,
-  failed_codes  int not null default 0,
-  locked_until  timestamptz,
-  last_login_at timestamptz,
-  created_at    timestamptz not null default now(),
-  updated_at    timestamptz not null default now()
+  emp_no          text primary key check (emp_no ~ '^[0-9]{2,8}$'),
+  username        text not null unique check (username ~ '^[a-z0-9][a-z0-9._-]{2,31}$'),
+  full_name       text not null check (char_length(full_name) between 2 and 80),
+  dept            text not null default '' check (char_length(dept) <= 60),
+  job_title       text not null default '' check (char_length(job_title) <= 60),
+  phone           text not null check (phone ~ '^[1-9][0-9]{7,14}$'),
+  pass_hash       text not null,
+  pass_changed_at timestamptz not null default now(),
+  active          boolean not null default true,
+  last_login_at   timestamptz,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
 );
 
--- رمز التحقق الحالي لكل موظف (مشفّر، ينحذف بعد الاستخدام)
-create table if not exists public.staff_codes (
-  emp_no       text primary key references public.staff (emp_no) on update cascade on delete cascade,
-  code_hash    text not null,
-  expires_at   timestamptz not null,
-  attempts     int not null default 0,
-  sent_at      timestamptz not null default now(),
-  sent_count   int not null default 1,
-  window_start timestamptz not null default now()
+-- رمز الواتساب الحالي لكل موظف. challenge = إثبات إن كلمة المرور انكتبت صح قبل شوي
+create table if not exists public.login_codes (
+  emp_no          text primary key references public.staff (emp_no) on update cascade on delete cascade,
+  challenge_hash  text not null unique,
+  challenge_until timestamptz not null,
+  code_hash       text not null,
+  expires_at      timestamptz not null,
+  attempts        int not null default 0,
+  sent_at         timestamptz not null default now(),
+  sent_count      int not null default 1,
+  window_start    timestamptz not null default now()
 );
 
 -- الجلسات: نخزن بصمة التوكن (SHA-256) مو التوكن نفسه
@@ -113,16 +153,29 @@ create table if not exists public.ref_seq      (yymm text primary key, seq int n
 create table if not exists public.rate_limits  (key text primary key, hits int not null default 0,
                                                 window_start timestamptz not null default now(), blocked_until timestamptz);
 create table if not exists public.audit_log    (id bigserial primary key, at timestamptz not null default now(),
-                                                kind text not null default 'security' check (kind in ('security', 'admin', 'mail')),
+                                                kind text not null default 'security' check (kind in ('security', 'admin')),
                                                 actor text not null default '', msg text not null);
 create table if not exists public.admins       (user_id uuid primary key references auth.users (id) on delete cascade,
                                                 email text not null default '', created_at timestamptz not null default now());
 create table if not exists public.app_config   (key text primary key, value text not null);
-create table if not exists public.reminder_log (emp_no text not null, day date not null, sent_at timestamptz not null default now(),
-                                                primary key (emp_no, day));
+
+-- كل رسالة واتساب طلعت، ورقم الطلب في pg_net عشان نعرف وش رد Meta
+create table if not exists public.wa_log (
+  id         bigserial primary key,
+  at         timestamptz not null default now(),
+  kind       text not null check (kind in ('login', 'test')),
+  emp_no     text not null default '',
+  phone      text not null,
+  request_id bigint
+);
+
+-- الأسرار (توكن واتساب) في مخطط خاص ما يوصله المتصفح أبداً
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+create table if not exists private.secrets (key text primary key, value text not null);
 
 alter table public.staff          enable row level security;
-alter table public.staff_codes    enable row level security;
+alter table public.login_codes    enable row level security;
 alter table public.staff_sessions enable row level security;
 alter table public.reports        enable row level security;
 alter table public.report_files   enable row level security;
@@ -132,7 +185,7 @@ alter table public.rate_limits    enable row level security;
 alter table public.audit_log      enable row level security;
 alter table public.admins         enable row level security;
 alter table public.app_config     enable row level security;
-alter table public.reminder_log   enable row level security;
+alter table public.wa_log         enable row level security;
 
 -- الإعدادات الافتراضية (ما تنكتب فوق قيمة موجودة)
 insert into public.app_config (key, value) values
@@ -140,9 +193,11 @@ insert into public.app_config (key, value) values
   ('site_url',         'https://brazilianbrown91-web.github.io/reports/'),
   ('logo_url',         'https://brazilianbrown91-web.github.io/reports/assets/mark-192.png'),
   ('daily_deadline',   '17:00'),
-  ('admin_email',      'brazilianbrown91@gmail.com'),
   ('admin_setup_code', upper(substr(encode(extensions.gen_random_bytes(8), 'hex'), 1, 12))),
-  ('mailer_secret',    encode(extensions.gen_random_bytes(24), 'hex'))
+  ('wa_phone_id',      ''),
+  ('wa_template',      'login_code'),
+  ('wa_lang',          'ar'),
+  ('wa_api_version',   'v23.0')
 on conflict (key) do nothing;
 
 
@@ -153,34 +208,26 @@ on conflict (key) do nothing;
 create or replace function public._touch() returns trigger language plpgsql as $$
 begin new.updated_at := now(); return new; end $$;
 
--- الموظف: "آخر تعديل" يتغير مع البيانات الأساسية فقط، مو مع محاولات الدخول
+-- الموظف: "آخر تعديل" يتغير مع البيانات الأساسية فقط، مو مع تسجيل الدخول
 create or replace function public._touch_staff() returns trigger language plpgsql as $$
 begin
-  if (new.emp_no, new.full_name, new.dept, new.job_title, new.email, new.active)
-     is distinct from (old.emp_no, old.full_name, old.dept, old.job_title, old.email, old.active) then
+  if (new.emp_no, new.username, new.full_name, new.dept, new.job_title, new.phone, new.active, new.pass_hash)
+     is distinct from (old.emp_no, old.username, old.full_name, old.dept, old.job_title, old.phone, old.active, old.pass_hash) then
     new.updated_at := now();
   end if;
-  new.email := lower(btrim(new.email));
   return new;
 end $$;
 
-create or replace function public._norm_staff_insert() returns trigger language plpgsql as $$
-begin new.email := lower(btrim(new.email)); return new; end $$;
-
 drop trigger if exists staff_touch   on public.staff;
-drop trigger if exists staff_norm    on public.staff;
 drop trigger if exists reports_touch on public.reports;
 create trigger staff_touch   before update on public.staff   for each row execute function public._touch_staff();
-create trigger staff_norm    before insert on public.staff   for each row execute function public._norm_staff_insert();
 create trigger reports_touch before update on public.reports for each row execute function public._touch();
 
--- لو تغيّر الرقم الوظيفي من لوحة الإدارة، تنتقل تقارير الموظف وتذكيراته للرقم الجديد
--- (بدونها يختفي سجله القديم ويقدر يرسل تقرير ثاني لنفس اليوم)
+-- لو تغيّر الرقم الوظيفي من لوحة الإدارة، تنتقل تقارير الموظف للرقم الجديد
 create or replace function public._staff_renumber() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  update public.reports      set emp_no = new.emp_no where emp_no = old.emp_no;
-  update public.reminder_log set emp_no = new.emp_no where emp_no = old.emp_no;
+  update public.reports set emp_no = new.emp_no where emp_no = old.emp_no;
   return new;
 end $$;
 drop trigger if exists staff_renumber on public.staff;
@@ -215,6 +262,35 @@ language sql immutable as $$
   select left(btrim(regexp_replace(regexp_replace(replace(coalesce(p, ''), E'\r', ''), '[\x01-\x09\x0B-\x1F\x7F]+', ' ', 'g'), E'\n{3,}', E'\n\n', 'g')), n);
 $$;
 
+create or replace function public._username(p text) returns text
+language sql immutable as $$ select lower(btrim(coalesce(p, ''))); $$;
+
+-- الجوال للصيغة الدولية بدون +
+--   05xxxxxxxx / 5xxxxxxxx  ←  9665xxxxxxxx (السعودية)
+--   +XXX / 00XXX            ←  XXX
+create or replace function public._phone(p text) returns text
+language sql immutable as $$
+  select case
+    when v ~ '^05[0-9]{8}$' then '966' || substr(v, 2)
+    when v ~ '^5[0-9]{8}$'  then '966' || v
+    when v ~ '^00'          then substr(v, 3)
+    else v end
+  from (select regexp_replace(public._digits(p), '[^0-9]', '', 'g') as v) x;
+$$;
+
+create or replace function public._phone_ok(p text) returns boolean
+language sql immutable as $$
+  select p ~ '^[1-9][0-9]{7,14}$' and (p !~ '^966' or p ~ '^9665[0-9]{8}$');
+$$;
+
+-- للعرض: ‎+966 5•• ••• •67
+create or replace function public._mask_phone(p text) returns text
+language sql immutable as $$
+  select case when coalesce(p, '') = '' then ''
+              when p ~ '^9665[0-9]{8}$' then '+966 5•• ••• •' || right(p, 2)
+              else '+' || left(p, 3) || ' •••• ' || right(p, 2) end;
+$$;
+
 create or replace function public._today() returns date
 language sql stable as $$ select (now() at time zone 'Asia/Riyadh')::date; $$;
 
@@ -227,6 +303,27 @@ language sql volatile as $$ select encode(extensions.gen_random_bytes(32), 'hex'
 
 create or replace function public._hash(p text) returns text
 language sql immutable as $$ select encode(extensions.digest(coalesce(p, ''), 'sha256'), 'hex'); $$;
+
+create or replace function public._bcrypt(p text) returns text
+language sql volatile as $$ select extensions.crypt(p, extensions.gen_salt('bf', 10)); $$;
+
+-- كلمة مرور عشوائية سهلة القراءة: Kq7m-x3Tp-9Rv (بدون 0 O 1 l I)
+create or replace function public._gen_password() returns text
+language plpgsql volatile as $$
+declare
+  a constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  b bytea; v text;
+begin
+  loop
+    b := extensions.gen_random_bytes(11); v := '';
+    for i in 0..10 loop
+      v := v || substr(a, (get_byte(b, i) % length(a)) + 1, 1);
+      if i in (3, 7) then v := v || '-'; end if;
+    end loop;
+    exit when v ~ '[0-9]' and v ~ '[a-z]' and v ~ '[A-Z]';
+  end loop;
+  return v;
+end $$;
 
 -- عنوان IP الفعلي من ترويسات Supabase (المتصفح ما يقدر يزوّرها)
 create or replace function public._client_ip() returns text
@@ -279,6 +376,11 @@ begin
   return false;
 end $$;
 
+create or replace function public._rl_hits(p_key text) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((select hits from public.rate_limits where key = p_key), 0);
+$$;
+
 create or replace function public._log(p_kind text, p_msg text, p_actor text default '') returns void
 language sql security definer set search_path = public as $$
   insert into public.audit_log (kind, actor, msg) values (p_kind, coalesce(p_actor, ''), p_msg);
@@ -289,38 +391,43 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select value from public.app_config where key = p_key), '');
 $$;
 
-create or replace function public._mask_email(p text) returns text
-language sql immutable as $$
-  select case when position('@' in coalesce(p, '')) < 2 then ''
-              when length(split_part(p, '@', 1)) <= 3 then left(p, 1) || '***@' || split_part(p, '@', 2)
-              else left(p, 2) || '***' || right(split_part(p, '@', 1), 1) || '@' || split_part(p, '@', 2) end;
+create or replace function public._secret(p_key text) returns text
+language sql stable security definer set search_path = public, private as $$
+  select coalesce((select value from private.secrets where key = p_key), '');
 $$;
 
-create or replace function public._mailer_ready() returns boolean
+-- واتساب جاهز؟ (معرّف رقم الإرسال + التوكن)
+create or replace function public._wa_ready() returns boolean
 language sql stable security definer set search_path = public as $$
-  select public._cfg('mailer_url') ~ '^https://script\.google\.com/' and public._cfg('mailer_secret') <> '';
+  select public._cfg('wa_phone_id') ~ '^[0-9]{5,25}$' and public._secret('wa_token') <> '';
 $$;
 
--- يرسل الإيميل عن طريق Mailer.gs. الطلب يطلع بعد ما تنحفظ العملية (pg_net)
-create or replace function public._mail(p jsonb) returns boolean
+-- يرسل رمز التحقق بقالب المصادقة (Authentication) من WhatsApp Cloud API.
+-- الطلب يطلع بعد ما تنحفظ العملية (pg_net)، ورقمه ينحفظ في wa_log عشان نعرف الرد.
+create or replace function public._wa_send(p_phone text, p_code text, p_kind text, p_emp text default '') returns bigint
 language plpgsql security definer set search_path = public as $$
+declare v_id bigint;
 begin
-  if not public._mailer_ready() or coalesce(p ->> 'to', '') !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]{2,}$' then
-    return false;
-  end if;
-  perform net.http_post(
-    url := public._cfg('mailer_url'),
-    body := p || jsonb_build_object(
-      'company', public._cfg('company_name'),
-      'logo',    public._cfg('logo_url'),
-      'site',    public._cfg('site_url'),
-      'secret',  public._cfg('mailer_secret'),
-      'ts',      floor(extract(epoch from now()))::bigint,
-      'nonce',   encode(extensions.gen_random_bytes(8), 'hex'),
-      'time',    to_char(now() at time zone 'Asia/Riyadh', 'YYYY/MM/DD HH24:MI')),
-    headers := '{"Content-Type": "application/json"}'::jsonb,
-    timeout_milliseconds := 10000);
-  return true;
+  if not public._wa_ready() then return null; end if;
+  select net.http_post(
+    url := 'https://graph.facebook.com/' || public._cfg('wa_api_version') || '/' || public._cfg('wa_phone_id') || '/messages',
+    body := jsonb_build_object(
+      'messaging_product', 'whatsapp',
+      'recipient_type', 'individual',
+      'to', p_phone,
+      'type', 'template',
+      'template', jsonb_build_object(
+        'name', public._cfg('wa_template'),
+        'language', jsonb_build_object('code', public._cfg('wa_lang')),
+        'components', jsonb_build_array(
+          jsonb_build_object('type', 'body', 'parameters', jsonb_build_array(jsonb_build_object('type', 'text', 'text', p_code))),
+          jsonb_build_object('type', 'button', 'sub_type', 'url', 'index', '0',
+                             'parameters', jsonb_build_array(jsonb_build_object('type', 'text', 'text', p_code)))))),
+    headers := jsonb_build_object('Content-Type', 'application/json',
+                                  'Authorization', 'Bearer ' || public._secret('wa_token')),
+    timeout_milliseconds := 10000) into v_id;
+  insert into public.wa_log (kind, emp_no, phone, request_id) values (p_kind, coalesce(p_emp, ''), p_phone, v_id);
+  return v_id;
 end $$;
 
 -- الموظف صاحب الجلسة (ولو الجلسة منتهية يرجع null)
@@ -335,163 +442,207 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.upload_slots where path = p_name and not used and expires_at > now());
 $$;
 
-create or replace function public._lock_msg(t timestamptz) returns text
+create or replace function public._me(s public.staff) returns jsonb
 language sql stable as $$
-  select 'الحساب موقوف مؤقتاً بسبب محاولات خاطئة. حاول بعد ' || greatest(1, ceil(extract(epoch from (t - now())) / 60))::int || ' دقيقة';
+  select jsonb_build_object('empNo', s.emp_no, 'username', s.username, 'name', s.full_name, 'dept', s.dept,
+                            'title', s.job_title, 'phone', public._mask_phone(s.phone));
 $$;
 
 
 -- ---------------------------------------------------------------------
 -- 3. دخول الموظف
 -- ---------------------------------------------------------------------
+--  الحماية:
+--    - نفس الرسالة لو اسم المستخدم غلط أو كلمة المرور غلط
+--    - 5 كلمات مرور خاطئة على نفس الاسم ← إيقافه 15 دقيقة (حتى لو الاسم غير موجود، عشان ما ينكشف)
+--    - 30 محاولة خاطئة من نفس الجهاز خلال ساعة ← إيقاف الجهاز ساعة
+--    - الرمز: 5 دقائق، 5 محاولات، دقيقة بين كل إرسال، 5 رسائل بالساعة
+--    - هجوم موزّع (300 خطأ في 10 دقائق على النظام كله) ← إيقاف الدخول 15 دقيقة
 
--- الخطوة 1: الرقم الوظيفي ← رمز على الإيميل
--- لو الرقم غير مسجّل يقول للموظف بوضوح. التخمين محدود بـ 20 طلب في الساعة لكل جهاز.
-create or replace function public.request_code(p_emp text, p_device text default '') returns jsonb
+create or replace function public._lock_msg(p_min int) returns text
+language sql immutable as $$
+  select 'تم إيقاف الدخول لهذا الحساب مؤقتاً بسبب محاولات خاطئة. حاول بعد ' || greatest(1, p_min) || ' دقيقة';
+$$;
+
+-- يرسل رمز جديد ويرجع challenge جديد (لو p_challenge فاضي) أو يكمل على نفس الـ challenge
+create or replace function public._issue_code(s public.staff, p_challenge text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  v_ip   text := public._client_ip();
-  v_emp  text := public._digits(p_emp);
-  v_wait int;
-  v_code text;
-  s      public.staff;
-  c      public.staff_codes;
-  c_ttl  constant int := 600;   -- صلاحية الرمز: 10 دقائق
-  c_gap  constant int := 60;    -- أقل فترة بين رمزين
-  v_same jsonb := jsonb_build_object('ok', true, 'cooldown', 60, 'ttl', 600);
-  v_to   text;
-  v_adm  boolean;
+  c       public.login_codes;
+  v_code  text;
+  v_chal  text := coalesce(nullif(p_challenge, ''), public._token());
+  c_ttl   constant int := 300;   -- صلاحية الرمز: 5 دقائق
+  c_gap   constant int := 60;    -- أقل فترة بين رسالتين
+  v_wait  int;
 begin
-  if not public._mailer_ready() then
-    return public._fail('خدمة الإيميل غير مفعّلة حالياً. تواصل مع الإدارة', 'MAILER');
-  end if;
-  if v_emp !~ '^[0-9]{2,8}$' then
-    return public._fail('الرقم الوظيفي من 2 إلى 8 أرقام');
-  end if;
+  select * into c from public.login_codes where emp_no = s.emp_no for update;
 
-  v_wait := greatest(public._rl_wait('ip:' || v_ip), public._rl_wait('fail:all'));
-  if v_wait > 0 then
-    return public._fail('طلبات كثيرة من هذا الجهاز. حاول بعد ' || v_wait || ' دقيقة', 'BLOCKED');
-  end if;
-  if public._rl_hit('ip:' || v_ip, 20, 60, 60) then
-    perform public._log('security', 'إيقاف الجهاز ' || v_ip || ' ساعة: 20 طلب رمز خلال ساعة');
-  end if;
-
-  select * into s from public.staff where emp_no = v_emp for update;
-  if not found then
-    return public._fail('الرقم الوظيفي ' || v_emp || ' غير مسجّل. تأكد منه أو تواصل مع الإدارة', 'NOTFOUND');
-  end if;
-  if not s.active then
-    return public._fail('حسابك موقوف. تواصل مع الإدارة', 'INACTIVE');
-  end if;
-  -- مثل نظام الفواتير: الرمز لإيميل الموظف، ولو ما له إيميل يروح لإيميل الإدارة
-  v_to  := coalesce(nullif(s.email, ''), nullif(public._cfg('admin_email'), ''));
-  v_adm := coalesce(s.email, '') = '';
-  if s.locked_until > now() then
-    return public._fail(public._lock_msg(s.locked_until), 'LOCKED');
-  end if;
-  if v_to is null then
-    return public._fail('ما فيه إيميل مسجل لهذا الرقم. تواصل مع الإدارة لإضافته', 'NOEMAIL');
-  end if;
-  v_same := v_same || jsonb_build_object('to', public._mask_email(v_to), 'viaAdmin', v_adm);
-
-  select * into c from public.staff_codes where emp_no = s.emp_no for update;
+  -- رمز انرسل قبل أقل من دقيقة: ما نرسل ثاني، بس نربط الـ challenge الجديد فيه
   if found and c.expires_at > now() and c.sent_at > now() - make_interval(secs => c_gap) then
-    return jsonb_build_object('ok', true, 'to', public._mask_email(v_to), 'viaAdmin', v_adm,
-      'cooldown', ceil(c_gap - extract(epoch from (now() - c.sent_at)))::int,
-      'ttl', floor(extract(epoch from (c.expires_at - now())))::int);
+    update public.login_codes set challenge_hash = public._hash(v_chal),
+           challenge_until = greatest(challenge_until, now() + interval '15 minutes')
+    where emp_no = s.emp_no;
+    v_wait := ceil(c_gap - extract(epoch from (now() - c.sent_at)))::int;
+    return jsonb_build_object('ok', true, 'challenge', v_chal, 'phone', public._mask_phone(s.phone),
+      'cooldown', v_wait, 'ttl', floor(extract(epoch from (c.expires_at - now())))::int, 'resent', false);
   end if;
-  if found and c.window_start > now() - interval '1 hour' and c.sent_count >= 6 then
-    return public._fail('طلبت رموز كثيرة خلال ساعة. حاول لاحقاً', 'BLOCKED');
+  if found and c.window_start > now() - interval '1 hour' and c.sent_count >= 5 then
+    return public._fail('طلبت رموز كثيرة خلال ساعة. حاول بعد ' ||
+      greatest(1, ceil(extract(epoch from (c.window_start + interval '1 hour' - now())) / 60))::int || ' دقيقة', 'BLOCKED');
   end if;
-  if public._rl_hit('mail:day', 400, 1440, 60) then
-    perform public._log('security', 'إيقاف إرسال الرموز ساعة: وصل الحد اليومي');
+  if public._rl_hit('wa:day', 1000, 1440, 60) then
+    perform public._log('security', 'إيقاف رسائل الواتساب ساعة: وصل الحد اليومي (1000)');
     return public._fail('تم إيقاف إرسال الرموز مؤقتاً. حاول بعد ساعة', 'BLOCKED');
   end if;
 
   v_code := public._random_code();
-  insert into public.staff_codes as t (emp_no, code_hash, expires_at, attempts, sent_at, sent_count, window_start)
-  values (s.emp_no, extensions.crypt(v_code, extensions.gen_salt('bf', 8)), now() + make_interval(secs => c_ttl), 0, now(), 1, now())
+  insert into public.login_codes as t (emp_no, challenge_hash, challenge_until, code_hash, expires_at, attempts, sent_at, sent_count, window_start)
+  values (s.emp_no, public._hash(v_chal), now() + interval '15 minutes', public._bcrypt(v_code),
+          now() + make_interval(secs => c_ttl), 0, now(), 1, now())
   on conflict (emp_no) do update set
+    challenge_hash = excluded.challenge_hash,
+    challenge_until = greatest(t.challenge_until, excluded.challenge_until),
     code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = now(),
     sent_count   = case when t.window_start > now() - interval '1 hour' then t.sent_count + 1 else 1 end,
     window_start = case when t.window_start > now() - interval '1 hour' then t.window_start else now() end;
 
-  perform public._mail(jsonb_build_object(
-    'type', 'code', 'to', v_to, 'code', v_code, 'empNo', s.emp_no, 'name', s.full_name,
-    'device', public._line(p_device, 60), 'ip', v_ip, 'ttl', c_ttl / 60));
-  return v_same;
+  perform public._wa_send(s.phone, v_code, 'login', s.emp_no);
+  return jsonb_build_object('ok', true, 'challenge', v_chal, 'phone', public._mask_phone(s.phone),
+                            'cooldown', c_gap, 'ttl', c_ttl, 'resent', true);
 end $$;
 
--- الخطوة 2: التحقق من الرمز وفتح جلسة (12 ساعة)
-create or replace function public.verify_code(p_emp text, p_code text, p_device text default '') returns jsonb
+-- الخطوة 1: اسم المستخدم + كلمة المرور ← رمز على واتساب
+create or replace function public.login_start(p_user text, p_pass text, p_device text default '') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_ip   text := public._client_ip();
-  v_emp  text := public._digits(p_emp);
-  v_code text := public._digits(p_code);
+  v_user text := public._username(p_user);
+  v_pass text := coalesce(p_pass, '');
+  v_key  text;
   v_wait int;
   v_ok   boolean := false;
-  v_tok  text;
+  v_left int;
   s      public.staff;
-  c      public.staff_codes;
-  v_has  boolean;
-  v_hasc boolean;
+begin
+  if v_user = '' or v_pass = '' then
+    return public._fail('اكتب اسم المستخدم وكلمة المرور');
+  end if;
+  if not public._wa_ready() then
+    return public._fail('خدمة رمز التحقق غير مفعّلة حالياً. تواصل مع الإدارة', 'WA');
+  end if;
+  v_user := left(v_user, 40);
+  v_key  := 'user:' || v_user;
+
+  v_wait := greatest(public._rl_wait('ip:' || v_ip), public._rl_wait('fail:all'));
+  if v_wait > 0 then
+    return public._fail('محاولات كثيرة من هذا الجهاز. حاول بعد ' || v_wait || ' دقيقة', 'BLOCKED');
+  end if;
+  v_wait := public._rl_wait(v_key);
+  if v_wait > 0 then
+    return public._fail(public._lock_msg(v_wait), 'LOCKED');
+  end if;
+
+  select * into s from public.staff where username = v_user;
+  if found and char_length(v_pass) <= 72 then
+    v_ok := s.pass_hash = extensions.crypt(v_pass, s.pass_hash);
+  else
+    perform extensions.crypt(v_pass, extensions.gen_salt('bf', 10));   -- نفس الوقت تقريباً في كل الحالات
+  end if;
+
+  if not v_ok then
+    if public._rl_hit('ip:' || v_ip, 30, 60, 60) then
+      perform public._log('security', 'إيقاف الجهاز ' || v_ip || ' ساعة بعد 30 محاولة دخول خاطئة');
+    end if;
+    if public._rl_hit('fail:all', 300, 10, 15) then
+      perform public._log('security', 'محاولات خاطئة كثيرة على النظام كله: إيقاف الدخول 15 دقيقة');
+    end if;
+    if public._rl_hit(v_key, 5, 15, 15) then
+      perform public._log('security', 'إيقاف الدخول باسم ' || v_user || ' لمدة 15 دقيقة بعد 5 كلمات مرور خاطئة (IP ' || v_ip || ')');
+      return public._fail(public._lock_msg(15), 'LOCKED');
+    end if;
+    v_left := 5 - public._rl_hits(v_key);
+    return public._fail('اسم المستخدم أو كلمة المرور غير صحيحة' ||
+      case when v_left <= 2 then '. باقي ' || case v_left when 1 then 'محاولة وحدة' else 'محاولتين' end || ' قبل إيقاف الحساب مؤقتاً' else '' end,
+      'BADPASS');
+  end if;
+
+  if not s.active then
+    return public._fail('حسابك موقوف. تواصل مع الإدارة', 'INACTIVE');
+  end if;
+  delete from public.rate_limits where key = v_key;
+  return public._issue_code(s, null);
+end $$;
+
+-- إعادة إرسال الرمز (يحتاج الـ challenge من الخطوة 1)
+create or replace function public.login_resend(p_challenge text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c public.login_codes; s public.staff;
+begin
+  select * into c from public.login_codes
+  where challenge_hash = public._hash(p_challenge) and challenge_until > now() for update;
+  if not found then return public._fail('انتهت مهلة الدخول. اكتب اسم المستخدم وكلمة المرور من جديد', 'RESTART'); end if;
+  select * into s from public.staff where emp_no = c.emp_no and active;
+  if not found then return public._fail('حسابك موقوف. تواصل مع الإدارة', 'INACTIVE'); end if;
+  return public._issue_code(s, p_challenge);
+end $$;
+
+-- الخطوة 2: التحقق من الرمز وفتح جلسة (12 ساعة)
+create or replace function public.login_verify(p_challenge text, p_code text, p_device text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ip   text := public._client_ip();
+  v_code text := public._digits(p_code);
+  v_wait int;
+  v_ok   boolean;
+  v_tok  text;
+  v_left int;
+  s      public.staff;
+  c      public.login_codes;
 begin
   v_wait := greatest(public._rl_wait('ip:' || v_ip), public._rl_wait('fail:all'));
   if v_wait > 0 then
     return public._fail('محاولات كثيرة من هذا الجهاز. حاول بعد ' || v_wait || ' دقيقة', 'BLOCKED');
   end if;
-  if v_emp !~ '^[0-9]{2,8}$' or v_code !~ '^[0-9]{6}$' then
-    return public._fail('رمز التحقق 6 أرقام');
+  if v_code !~ '^[0-9]{6}$' then return public._fail('رمز التحقق 6 أرقام'); end if;
+
+  select * into c from public.login_codes
+  where challenge_hash = public._hash(p_challenge) and challenge_until > now() for update;
+  if not found then
+    perform extensions.crypt(v_code, extensions.gen_salt('bf', 10));
+    return public._fail('انتهت مهلة الدخول. اكتب اسم المستخدم وكلمة المرور من جديد', 'RESTART');
+  end if;
+  if c.expires_at <= now() then
+    return public._fail('انتهت صلاحية الرمز. اضغط «إعادة الإرسال»', 'EXPIRED');
   end if;
 
-  select * into s from public.staff where emp_no = v_emp for update;
-  v_has := found and s.active;
-  if v_has and s.locked_until > now() then
-    return public._fail(public._lock_msg(s.locked_until), 'LOCKED');
-  end if;
-
-  select * into c from public.staff_codes where emp_no = v_emp and expires_at > now() for update;
-  v_hasc := found;
-  if v_has and v_hasc then
-    v_ok := c.code_hash = extensions.crypt(v_code, c.code_hash);
-  else
-    perform extensions.crypt(v_code, extensions.gen_salt('bf', 8));   -- نفس الوقت تقريباً في كل الحالات
-  end if;
-
+  v_ok := c.code_hash = extensions.crypt(v_code, c.code_hash);
   if not v_ok then
-    if v_hasc then
-      if c.attempts + 1 >= 5 then delete from public.staff_codes where emp_no = v_emp;
-      else update public.staff_codes set attempts = c.attempts + 1 where emp_no = v_emp; end if;
-    end if;
-    if v_has then
-      if s.failed_codes + 1 >= 8 then
-        update public.staff set failed_codes = 0, locked_until = now() + interval '20 minutes' where emp_no = s.emp_no;
-        delete from public.staff_codes where emp_no = s.emp_no;
-        perform public._log('security', 'إيقاف حساب ' || s.emp_no || ' لمدة 20 دقيقة بعد 8 رموز خاطئة (IP ' || v_ip || ')');
-      else
-        update public.staff set failed_codes = s.failed_codes + 1 where emp_no = s.emp_no;
-      end if;
-    end if;
-    if public._rl_hit('ip:' || v_ip, 20, 60, 60) then
+    if public._rl_hit('ip:' || v_ip, 30, 60, 60) then
       perform public._log('security', 'إيقاف الجهاز ' || v_ip || ' ساعة بعد محاولات خاطئة متكررة');
     end if;
     if public._rl_hit('fail:all', 300, 10, 15) then
       perform public._log('security', 'محاولات خاطئة كثيرة على النظام كله: إيقاف الدخول 15 دقيقة');
     end if;
-    return public._fail('الرمز غير صحيح أو انتهت صلاحيته', 'BADCODE');
+    if c.attempts + 1 >= 5 then
+      delete from public.login_codes where emp_no = c.emp_no;
+      perform public._log('security', 'إلغاء رمز الدخول للموظف ' || c.emp_no || ' بعد 5 محاولات خاطئة (IP ' || v_ip || ')');
+      return public._fail('أدخلت رمز خاطئ 5 مرات. سجّل دخولك من جديد', 'RESTART');
+    end if;
+    update public.login_codes set attempts = c.attempts + 1 where emp_no = c.emp_no;
+    v_left := 5 - (c.attempts + 1);
+    return public._fail('الرمز غير صحيح' || case when v_left <= 2 then '. باقي ' || case v_left when 1 then 'محاولة وحدة' else 'محاولتين' end else '' end, 'BADCODE');
   end if;
 
-  delete from public.staff_codes where emp_no = s.emp_no;
-  update public.staff set failed_codes = 0, locked_until = null, last_login_at = now() where emp_no = s.emp_no;
+  select * into s from public.staff where emp_no = c.emp_no and active;
+  delete from public.login_codes where emp_no = c.emp_no;
+  if not found then return public._fail('حسابك موقوف. تواصل مع الإدارة', 'INACTIVE'); end if;
+
+  update public.staff set last_login_at = now() where emp_no = s.emp_no;
   delete from public.staff_sessions where expires_at < now();
   v_tok := public._token();
   insert into public.staff_sessions (token_hash, emp_no, device, expires_at)
   values (public._hash(v_tok), s.emp_no, public._line(p_device, 60), now() + interval '12 hours');
-  return jsonb_build_object('ok', true, 'token', v_tok,
-    'me', jsonb_build_object('empNo', s.emp_no, 'name', s.full_name, 'dept', s.dept, 'title', s.job_title,
-                             'email', public._mask_email(s.email)));
+  return jsonb_build_object('ok', true, 'token', v_tok, 'me', public._me(s));
 end $$;
 
 create or replace function public.session_info(p_token text) returns jsonb
@@ -500,9 +651,7 @@ declare s public.staff;
 begin
   s := public._session_staff(p_token);
   if s.emp_no is null then return public._fail('انتهت الجلسة. سجّل دخولك من جديد', 'SESSION'); end if;
-  return jsonb_build_object('ok', true,
-    'me', jsonb_build_object('empNo', s.emp_no, 'name', s.full_name, 'dept', s.dept, 'title', s.job_title,
-                             'email', public._mask_email(s.email)),
+  return jsonb_build_object('ok', true, 'me', public._me(s),
     'deadline', public._cfg('daily_deadline'), 'company', public._cfg('company_name'), 'today', public._today());
 end $$;
 
@@ -512,6 +661,11 @@ language sql security definer set search_path = public as $$
   select jsonb_build_object('ok', true);
 $$;
 
+-- اسم الجهة للصفحة قبل تسجيل الدخول
+create or replace function public.public_info() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('ok', true, 'company', public._cfg('company_name'), 'wa', public._wa_ready());
+$$;
 
 -- ---------------------------------------------------------------------
 -- 4. تقارير الموظف
@@ -702,7 +856,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- أول مسؤول يحتاج رمز التفعيل اللي يظهر في نتيجة هذا الملف.
--- بعدها أي مسؤول يقدر يضيف غيره من admin_add.
 create or replace function public.claim_admin(p_code text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_uid uuid := auth.uid(); v_ip text := public._client_ip();
@@ -736,10 +889,191 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- اعتماد التقرير أو إرجاعه للتعديل (مع إيميل للموظف عند الإرجاع)
+-- ---------- الموظفين ----------
+
+create or replace function public._staff_json(s public.staff) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'empNo', s.emp_no, 'username', s.username, 'name', s.full_name, 'dept', s.dept, 'title', s.job_title,
+    'phone', s.phone, 'active', s.active, 'lastLogin', s.last_login_at, 'createdAt', s.created_at,
+    'passChangedAt', s.pass_changed_at,
+    'lockedMin', public._rl_wait('user:' || s.username));
+$$;
+
+create or replace function public.admin_staff() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._require_admin();
+  return jsonb_build_object('ok', true,
+    'staff', coalesce((select jsonb_agg(public._staff_json(s) order by s.full_name) from public.staff s), '[]'::jsonb));
+end $$;
+
+-- يتحقق من بيانات موظف ويرجع رسالة الخطأ (أو null لو سليمة)
+create or replace function public._staff_check(p_emp text, p_user text, p_name text, p_phone text, p_pass text, p_need_pass boolean)
+returns text language sql immutable as $$
+  select case
+    when p_emp !~ '^[0-9]{2,8}$' then 'الرقم الوظيفي من 2 إلى 8 أرقام'
+    when char_length(p_user) < 3 or char_length(p_user) > 32 then 'اسم المستخدم من 3 إلى 32 حرف'
+    when p_user !~ '^[a-z0-9][a-z0-9._-]{2,31}$' then 'اسم المستخدم: حروف إنجليزية وأرقام و . _ - فقط، ويبدأ بحرف أو رقم'
+    when char_length(p_name) < 2 then 'اكتب اسم الموظف'
+    when not public._phone_ok(p_phone) then 'رقم الجوال غير صحيح. اكتبه مثل 0501234567'
+    when p_need_pass and p_pass = '' then 'اكتب كلمة المرور'
+    when p_pass <> '' and char_length(p_pass) < 8 then 'كلمة المرور 8 أحرف على الأقل'
+    when p_pass <> '' and char_length(p_pass) > 64 then 'كلمة المرور طويلة (64 حرف كحد أقصى)'
+    when p_pass <> '' and (p_pass !~ '[0-9]' or p_pass !~ '[^0-9]') then 'كلمة المرور لازم فيها حروف وأرقام'
+    when p_pass <> '' and position(p_user in lower(p_pass)) > 0 then 'كلمة المرور لازم ما تحتوي اسم المستخدم'
+    else null end;
+$$;
+
+-- إضافة موظف (p_orig فاضي) أو تعديله (p_orig = رقمه الوظيفي الحالي)
+-- p: {empNo, username, name, dept, title, phone, active, password}
+-- كلمة المرور في التعديل اختيارية: فاضية = تبقى القديمة
+create or replace function public.admin_save_staff(p jsonb, p_orig text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_orig  text := nullif(public._digits(p_orig), '');
+  v_emp   text := public._digits(p ->> 'empNo');
+  v_user  text := public._username(p ->> 'username');
+  v_name  text := public._line(p ->> 'name', 80);
+  v_dept  text := public._line(p ->> 'dept', 60);
+  v_title text := public._line(p ->> 'title', 60);
+  v_phone text := public._phone(p ->> 'phone');
+  v_pass  text := coalesce(p ->> 'password', '');
+  v_act   boolean := coalesce((p ->> 'active')::boolean, true);
+  v_err   text;
+  o       public.staff;
+  s       public.staff;
+begin
+  perform public._require_admin();
+  if v_orig is not null then
+    select * into o from public.staff where emp_no = v_orig for update;
+    if not found then return public._fail('الموظف غير موجود'); end if;
+  end if;
+  v_err := public._staff_check(v_emp, v_user, v_name, v_phone, v_pass, v_orig is null);
+  if v_err is not null then return public._fail(v_err, 'INVALID'); end if;
+  if exists (select 1 from public.staff where emp_no = v_emp and emp_no is distinct from v_orig) then
+    return public._fail('الرقم الوظيفي ' || v_emp || ' مستخدم لموظف ثاني', 'DUP_EMP');
+  end if;
+  if exists (select 1 from public.staff where username = v_user and emp_no is distinct from v_orig) then
+    return public._fail('اسم المستخدم ' || v_user || ' مستخدم لموظف ثاني', 'DUP_USER');
+  end if;
+
+  if v_orig is null then
+    insert into public.staff (emp_no, username, full_name, dept, job_title, phone, pass_hash, active)
+    values (v_emp, v_user, v_name, v_dept, v_title, v_phone, public._bcrypt(v_pass), v_act)
+    returning * into s;
+    perform public._log('admin', 'إضافة الموظف ' || v_name || ' (' || v_emp || ')', public._admin_email());
+  else
+    update public.staff set emp_no = v_emp, username = v_user, full_name = v_name, dept = v_dept, job_title = v_title,
+           phone = v_phone, active = v_act,
+           pass_hash = case when v_pass <> '' then public._bcrypt(v_pass) else pass_hash end,
+           pass_changed_at = case when v_pass <> '' then now() else pass_changed_at end
+    where emp_no = v_orig returning * into s;
+    -- كلمة مرور جديدة أو جوال جديد أو إيقاف: نقفل الجلسات المفتوحة والرموز
+    if v_pass <> '' or v_phone <> o.phone or not v_act or v_user <> o.username then
+      delete from public.staff_sessions where emp_no = s.emp_no;
+      delete from public.login_codes where emp_no = s.emp_no;
+    end if;
+    if v_user <> o.username then delete from public.rate_limits where key = 'user:' || o.username; end if;
+    perform public._log('admin', 'تعديل بيانات ' || v_name || ' (' || v_emp || ')' ||
+      case when v_pass <> '' then ' مع كلمة مرور جديدة' else '' end, public._admin_email());
+  end if;
+  return jsonb_build_object('ok', true, 'staff', public._staff_json(s));
+end $$;
+
+create or replace function public.admin_delete_staff(p_emp text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s public.staff;
+begin
+  perform public._require_admin();
+  delete from public.staff where emp_no = public._digits(p_emp) returning * into s;
+  if not found then return public._fail('الموظف غير موجود'); end if;
+  delete from public.rate_limits where key = 'user:' || s.username;
+  perform public._log('admin', 'حذف الموظف ' || s.full_name || ' (' || s.emp_no || ')', public._admin_email());
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- كلمة مرور جديدة يولّدها النظام (تظهر للإدارة مرة وحدة)
+create or replace function public.admin_reset_password(p_emp text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s public.staff; v_pass text := public._gen_password();
+begin
+  perform public._require_admin();
+  update public.staff set pass_hash = public._bcrypt(v_pass), pass_changed_at = now()
+  where emp_no = public._digits(p_emp) returning * into s;
+  if not found then return public._fail('الموظف غير موجود'); end if;
+  delete from public.staff_sessions where emp_no = s.emp_no;
+  delete from public.login_codes where emp_no = s.emp_no;
+  delete from public.rate_limits where key = 'user:' || s.username;
+  perform public._log('admin', 'كلمة مرور جديدة للموظف ' || s.full_name || ' (' || s.emp_no || ')', public._admin_email());
+  return jsonb_build_object('ok', true, 'password', v_pass, 'staff', public._staff_json(s));
+end $$;
+
+create or replace function public.admin_unlock(p_emp text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s public.staff;
+begin
+  perform public._require_admin();
+  select * into s from public.staff where emp_no = public._digits(p_emp);
+  if not found then return public._fail('الموظف غير موجود'); end if;
+  delete from public.rate_limits where key = 'user:' || s.username;
+  delete from public.login_codes where emp_no = s.emp_no;
+  perform public._log('admin', 'فك إيقاف الموظف ' || s.emp_no, public._admin_email());
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_sign_out_staff(p_emp text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  perform public._require_admin();
+  delete from public.staff_sessions where emp_no = public._digits(p_emp);
+  get diagnostics n = row_count;
+  perform public._log('admin', 'إنهاء جلسات الموظف ' || public._digits(p_emp) || ' (' || n || ')', public._admin_email());
+  return jsonb_build_object('ok', true, 'count', n);
+end $$;
+
+-- استيراد موظفين دفعة وحدة: [{empNo, name, dept, title, phone, username, password}]
+-- الموظف الجديد بدون كلمة مرور ← النظام يولّد له وحدة وترجع في credentials
+-- الموظف الموجود (نفس الرقم الوظيفي) تتحدث بياناته، وكلمة مروره ما تتغير إلا لو انكتبت
+create or replace function public.admin_import_staff(p_rows jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  x jsonb; n_ok int := 0; v_line int := 0; v_err jsonb := '[]'::jsonb; v_cred jsonb := '[]'::jsonb;
+  v_emp text; v_user text; v_pass text; v_gen boolean; v_res jsonb; v_exists boolean;
+begin
+  perform public._require_admin();
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 1000 then return public._fail('البيانات غير صحيحة'); end if;
+  for x in select * from jsonb_array_elements(p_rows) loop
+    v_line := v_line + 1;
+    v_emp  := public._digits(x ->> 'empNo');
+    v_user := public._username(x ->> 'username');
+    v_pass := coalesce(x ->> 'password', '');
+    select exists (select 1 from public.staff where emp_no = v_emp) into v_exists;
+    v_gen := not v_exists and v_pass = '';
+    if v_gen then v_pass := public._gen_password(); end if;
+    v_res := public.admin_save_staff(
+      jsonb_build_object('empNo', v_emp, 'username', v_user, 'name', x ->> 'name', 'dept', x ->> 'dept',
+                         'title', x ->> 'title', 'phone', x ->> 'phone', 'active', true, 'password', v_pass),
+      case when v_exists then v_emp else null end);
+    if (v_res ->> 'ok')::boolean then
+      n_ok := n_ok + 1;
+      if v_gen then v_cred := v_cred || jsonb_build_object('empNo', v_emp, 'username', v_user, 'name', v_res -> 'staff' ->> 'name',
+                                                           'phone', v_res -> 'staff' ->> 'phone', 'password', v_pass); end if;
+    else
+      v_err := v_err || jsonb_build_object('line', v_line, 'empNo', v_emp, 'message', v_res ->> 'message');
+    end if;
+  end loop;
+  perform public._log('admin', 'استيراد ' || n_ok || ' موظف', public._admin_email());
+  return jsonb_build_object('ok', true, 'count', n_ok, 'errors', v_err, 'credentials', v_cred);
+end $$;
+
+-- ---------- التقارير ----------
+
+-- اعتماد التقرير أو إرجاعه للتعديل
 create or replace function public.admin_review(p_id uuid, p_decision text, p_note text default '') returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare r public.reports; v_note text := public._text(p_note, 1000); v_mail text; v_sent boolean := false;
+declare r public.reports; v_note text := public._text(p_note, 1000);
 begin
   perform public._require_admin();
   if p_decision not in ('approved', 'returned', 'pending') then return public._fail('قرار غير صحيح'); end if;
@@ -749,14 +1083,9 @@ begin
          reviewed_at = case when p_decision = 'pending' then null else now() end
   where id = p_id returning * into r;
   if not found then return public._fail('التقرير غير موجود'); end if;
-  if p_decision = 'returned' then
-    select email into v_mail from public.staff where emp_no = r.emp_no and active;
-    v_sent := public._mail(jsonb_build_object('type', 'returned', 'to', coalesce(v_mail, ''), 'empNo', r.emp_no, 'name', r.full_name,
-      'ref', r.ref, 'kind', r.kind, 'period', to_char(r.period_start, 'YYYY/MM/DD'), 'note', v_note));
-  end if;
   perform public._log('admin', case p_decision when 'approved' then 'اعتماد' when 'returned' then 'إرجاع' else 'إعادة للمراجعة' end
                                || ' التقرير ' || r.ref, public._admin_email());
-  return jsonb_build_object('ok', true, 'emailed', v_sent);
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- اعتماد مجموعة تقارير مرة وحدة
@@ -784,100 +1113,7 @@ begin
   return jsonb_build_object('ok', true, 'paths', coalesce(to_jsonb(v_paths), '[]'::jsonb));
 end $$;
 
--- رسالة ترحيب للموظف برقمه الوظيفي ورابط الموقع
-create or replace function public.admin_send_welcome(p_emp text) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare s public.staff; v_sent boolean;
-begin
-  perform public._require_admin();
-  select * into s from public.staff where emp_no = public._digits(p_emp);
-  if not found then return public._fail('الموظف غير موجود'); end if;
-  if s.email = '' then return public._fail('الموظف ما عنده إيميل'); end if;
-  if not public._mailer_ready() then return public._fail('خدمة الإيميل غير مفعّلة (mailer_url)', 'MAILER'); end if;
-  if public._rl_hit('welcome:' || s.emp_no, 3, 1440, 1440) then
-    return public._fail('أرسلت له 3 رسائل اليوم. حاول بكرة', 'BLOCKED');
-  end if;
-  v_sent := public._mail(jsonb_build_object('type', 'welcome', 'to', s.email, 'empNo', s.emp_no, 'name', s.full_name,
-                                           'dept', s.dept, 'title', s.job_title));
-  perform public._log('mail', 'رسالة ترحيب إلى ' || s.emp_no, public._admin_email());
-  return jsonb_build_object('ok', true, 'emailed', v_sent);
-end $$;
-
--- تذكير الموظفين اللي ما أرسلوا التقرير اليومي (مرة وحدة باليوم لكل موظف)
-create or replace function public.admin_remind(p_day date default null) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare
-  v_day  date := coalesce(p_day, public._today());
-  s      public.staff;
-  n_sent int := 0;
-  n_skip int := 0;
-begin
-  perform public._require_admin();
-  if not public._mailer_ready() then return public._fail('خدمة الإيميل غير مفعّلة (mailer_url)', 'MAILER'); end if;
-  if v_day > public._today() or v_day < public._today() - 7 then return public._fail('التذكير لآخر 7 أيام فقط'); end if;
-  for s in
-    select st.* from public.staff st
-    where st.active
-      and not exists (select 1 from public.reports r where r.emp_no = st.emp_no and r.kind = 'daily' and r.period_start = v_day)
-    order by st.emp_no
-  loop
-    if s.email = '' or exists (select 1 from public.reminder_log where emp_no = s.emp_no and day = v_day) then
-      n_skip := n_skip + 1; continue;
-    end if;
-    insert into public.reminder_log (emp_no, day) values (s.emp_no, v_day);
-    perform public._mail(jsonb_build_object('type', 'reminder', 'to', s.email, 'empNo', s.emp_no, 'name', s.full_name,
-                                           'period', to_char(v_day, 'YYYY/MM/DD'), 'deadline', public._cfg('daily_deadline')));
-    n_sent := n_sent + 1;
-  end loop;
-  perform public._log('mail', 'تذكير بتقرير ' || to_char(v_day, 'YYYY/MM/DD') || ': ' || n_sent || ' إيميل', public._admin_email());
-  return jsonb_build_object('ok', true, 'sent', n_sent, 'skipped', n_skip);
-end $$;
-
-create or replace function public.admin_unlock(p_emp text) returns jsonb
-language plpgsql security definer set search_path = public as $$
-begin
-  perform public._require_admin();
-  update public.staff set failed_codes = 0, locked_until = null where emp_no = public._digits(p_emp);
-  delete from public.staff_codes where emp_no = public._digits(p_emp);
-  perform public._log('admin', 'فك إيقاف الموظف ' || public._digits(p_emp), public._admin_email());
-  return jsonb_build_object('ok', true);
-end $$;
-
-create or replace function public.admin_sign_out_staff(p_emp text) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare n int;
-begin
-  perform public._require_admin();
-  delete from public.staff_sessions where emp_no = public._digits(p_emp);
-  get diagnostics n = row_count;
-  perform public._log('admin', 'إنهاء جلسات الموظف ' || public._digits(p_emp) || ' (' || n || ')', public._admin_email());
-  return jsonb_build_object('ok', true, 'count', n);
-end $$;
-
--- استيراد/تحديث موظفين دفعة وحدة: [{empNo, name, dept, title, email, active}]
-create or replace function public.admin_import_staff(p_rows jsonb) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare x jsonb; n_ok int := 0; v_err jsonb := '[]'::jsonb; v_emp text; v_line int := 0;
-begin
-  perform public._require_admin();
-  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 2000 then return public._fail('البيانات غير صحيحة'); end if;
-  for x in select * from jsonb_array_elements(p_rows) loop
-    v_line := v_line + 1;
-    v_emp := public._digits(x ->> 'empNo');
-    begin
-      insert into public.staff (emp_no, full_name, dept, job_title, email, active)
-      values (v_emp, public._line(x ->> 'name', 80), public._line(x ->> 'dept', 60), public._line(x ->> 'title', 60),
-              lower(public._line(x ->> 'email', 120)), coalesce((x ->> 'active')::boolean, true))
-      on conflict (emp_no) do update set full_name = excluded.full_name, dept = excluded.dept,
-        job_title = excluded.job_title, email = excluded.email, active = excluded.active;
-      n_ok := n_ok + 1;
-    exception when others then
-      v_err := v_err || jsonb_build_object('line', v_line, 'empNo', v_emp);
-    end;
-  end loop;
-  perform public._log('admin', 'استيراد ' || n_ok || ' موظف', public._admin_email());
-  return jsonb_build_object('ok', true, 'count', n_ok, 'errors', v_err);
-end $$;
+-- ---------- الإعدادات وواتساب ----------
 
 create or replace function public.admin_settings() returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -886,8 +1122,11 @@ begin
   return jsonb_build_object('ok', true,
     'company_name', public._cfg('company_name'), 'site_url', public._cfg('site_url'),
     'logo_url', public._cfg('logo_url'), 'daily_deadline', public._cfg('daily_deadline'),
-    'admin_email', public._cfg('admin_email'), 'mailer_url', public._cfg('mailer_url'),
-    'mailer', public._mailer_ready(), 'today', public._today());
+    'wa_phone_id', public._cfg('wa_phone_id'), 'wa_template', public._cfg('wa_template'),
+    'wa_lang', public._cfg('wa_lang'), 'wa_api_version', public._cfg('wa_api_version'),
+    'wa_token_set', public._secret('wa_token') <> '',
+    'wa_token_tail', case when public._secret('wa_token') <> '' then right(public._secret('wa_token'), 4) else '' end,
+    'wa', public._wa_ready(), 'today', public._today());
 end $$;
 
 create or replace function public.admin_save_setting(p_key text, p_value text) returns jsonb
@@ -895,31 +1134,86 @@ language plpgsql security definer set search_path = public as $$
 declare v text := public._line(p_value, 300);
 begin
   perform public._require_admin();
-  if p_key not in ('company_name', 'site_url', 'logo_url', 'daily_deadline', 'admin_email', 'mailer_url') then
+  if p_key not in ('company_name', 'site_url', 'logo_url', 'daily_deadline', 'wa_phone_id', 'wa_template', 'wa_lang', 'wa_api_version') then
     return public._fail('إعداد غير معروف');
   end if;
   if p_key in ('site_url', 'logo_url') and v !~ '^https://[^[:space:]"<>]+$' then return public._fail('الرابط لازم يبدأ بـ https://'); end if;
-  if p_key = 'mailer_url' and v <> '' and v !~ '^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$' then
-    return public._fail('رابط Mailer لازم يكون رابط /exec من Apps Script');
-  end if;
   if p_key = 'daily_deadline' and v !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then return public._fail('الوقت بصيغة 17:00'); end if;
   if p_key = 'company_name' and char_length(v) < 2 then return public._fail('الاسم قصير'); end if;
-  if p_key = 'admin_email' and v <> '' and v !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]{2,}$' then return public._fail('الإيميل غير صحيح'); end if;
+  if p_key = 'wa_phone_id' then
+    v := public._digits(v);
+    if v <> '' and v !~ '^[0-9]{5,25}$' then return public._fail('Phone number ID أرقام فقط (تلقاه في صفحة API Setup)'); end if;
+  end if;
+  if p_key = 'wa_template' and v !~ '^[a-z0-9_]{1,512}$' then return public._fail('اسم القالب: حروف إنجليزية صغيرة وأرقام و _ فقط'); end if;
+  if p_key = 'wa_lang' and v !~ '^[a-z]{2,3}(_[A-Z]{2})?$' then return public._fail('رمز اللغة مثل ar أو en_US'); end if;
+  if p_key = 'wa_api_version' and v !~ '^v[0-9]{1,2}\.[0-9]$' then return public._fail('الإصدار مثل v23.0'); end if;
   insert into public.app_config (key, value) values (p_key, v) on conflict (key) do update set value = excluded.value;
   perform public._log('admin', 'تعديل الإعداد ' || p_key, public._admin_email());
   return jsonb_build_object('ok', true);
 end $$;
 
--- إيميل تجريبي للتأكد إن Mailer.gs شغال
-create or replace function public.admin_test_mail() returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare v_to text := coalesce(nullif(public._cfg('admin_email'), ''), public._admin_email());
+-- توكن واتساب: يُكتب فقط، وما يرجع للمتصفح أبداً
+create or replace function public.admin_save_wa_token(p_token text) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare v text := btrim(coalesce(p_token, ''));
 begin
   perform public._require_admin();
-  if not public._mailer_ready() then return public._fail('خدمة الإيميل غير مفعّلة (mailer_url)', 'MAILER'); end if;
-  if public._rl_hit('testmail', 5, 60, 60) then return public._fail('حاول بعد ساعة', 'BLOCKED'); end if;
-  perform public._mail(jsonb_build_object('type', 'test', 'to', v_to, 'name', 'الإدارة'));
-  return jsonb_build_object('ok', true, 'to', v_to);
+  if v <> '' and (v !~ '^[A-Za-z0-9_.|-]+$' or char_length(v) < 30 or char_length(v) > 1000) then
+    return public._fail('التوكن غير صحيح. انسخه كامل من Meta بدون مسافات');
+  end if;
+  if v = '' then delete from private.secrets where key = 'wa_token';
+  else insert into private.secrets (key, value) values ('wa_token', v) on conflict (key) do update set value = excluded.value;
+  end if;
+  perform public._log('admin', case when v = '' then 'حذف توكن واتساب' else 'تحديث توكن واتساب' end, public._admin_email());
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- رسالة تجريبية لأي رقم (برمز عشوائي)
+create or replace function public.admin_test_whatsapp(p_phone text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_phone text := public._phone(p_phone); v_id bigint;
+begin
+  perform public._require_admin();
+  if not public._wa_ready() then return public._fail('عبّئ Phone number ID والتوكن أولاً', 'WA'); end if;
+  if not public._phone_ok(v_phone) then return public._fail('رقم الجوال غير صحيح. اكتبه مثل 0501234567'); end if;
+  if public._rl_hit('watest', 10, 60, 60) then return public._fail('أرسلت رسائل تجريبية كثيرة. حاول بعد ساعة', 'BLOCKED'); end if;
+  v_id := public._wa_send(v_phone, public._random_code(), 'test', '');
+  perform public._log('admin', 'رسالة واتساب تجريبية إلى ' || public._mask_phone(v_phone), public._admin_email());
+  return jsonb_build_object('ok', true, 'id', v_id, 'phone', public._mask_phone(v_phone));
+end $$;
+
+-- آخر رسائل واتساب ورد Meta عليها (pg_net يحتفظ بالردود 6 ساعات)
+create or replace function public.admin_wa_log() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v jsonb := '[]'::jsonb; w record; v_status text; v_msg text; v_body jsonb;
+begin
+  perform public._require_admin();
+  for w in
+    select l.*, r.status_code, r.content, r.error_msg, r.timed_out,
+           (r.id is not null) as answered
+    from (select * from public.wa_log order by id desc limit 40) l
+    left join net._http_response r on r.id = l.request_id
+    order by l.id desc
+  loop
+    v_body := null; v_msg := '';
+    begin v_body := w.content::jsonb; exception when others then v_body := null; end;
+    if not w.answered then
+      v_status := case when w.at < now() - interval '6 hours' then 'unknown' else 'pending' end;
+    elsif w.status_code between 200 and 299 then
+      v_status := 'sent';
+    else
+      v_status := 'failed';
+      v_msg := coalesce(v_body -> 'error' ->> 'message', w.error_msg, case when w.timed_out then 'انتهت المهلة' else '' end,
+                        'HTTP ' || w.status_code);
+      if v_body -> 'error' -> 'error_data' ->> 'details' is not null then
+        v_msg := v_msg || ' — ' || (v_body -> 'error' -> 'error_data' ->> 'details');
+      end if;
+    end if;
+    v := v || jsonb_build_object('id', w.id, 'at', w.at, 'kind', w.kind, 'empNo', w.emp_no,
+                                 'phone', public._mask_phone(w.phone), 'status', v_status, 'message', left(v_msg, 400));
+  end loop;
+  delete from public.wa_log where at < now() - interval '30 days';
+  return jsonb_build_object('ok', true, 'log', v);
 end $$;
 
 
@@ -927,13 +1221,12 @@ end $$;
 -- 6. الصلاحيات
 -- ---------------------------------------------------------------------
 
--- الإدارة تقرأ مباشرة (للفلترة والبحث)، وأي تعديل على التقارير يمر من الدوال فوق
+-- الإدارة تقرأ التقارير والسجل مباشرة (للفلترة والبحث). الموظفين وكل تعديل يمر من الدوال فوق
 drop policy if exists "admin staff"     on public.staff;
 drop policy if exists "admin reports"   on public.reports;
 drop policy if exists "admin files"     on public.report_files;
 drop policy if exists "admin log"       on public.audit_log;
 drop policy if exists "admin admins"    on public.admins;
-create policy "admin staff"   on public.staff        for all    to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy "admin reports" on public.reports      for select to authenticated using (public.is_admin());
 create policy "admin files"   on public.report_files for select to authenticated using (public.is_admin());
 create policy "admin log"     on public.audit_log    for select to authenticated using (public.is_admin());
@@ -941,39 +1234,43 @@ create policy "admin admins"  on public.admins       for select to authenticated
 
 revoke all on all tables    in schema public from anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
+revoke all on all tables    in schema private from public, anon, authenticated;
 grant usage on schema public to anon, authenticated;
 
 grant select on public.reports, public.report_files, public.audit_log, public.admins to authenticated;
-grant select, delete on public.staff to authenticated;
-grant insert (emp_no, full_name, dept, job_title, email, active) on public.staff to authenticated;
-grant update (emp_no, full_name, dept, job_title, email, active) on public.staff to authenticated;
 
 -- دوال الموظفين (بدون تسجيل دخول Supabase)
-grant execute on function public.request_code(text, text)              to anon, authenticated;
-grant execute on function public.verify_code(text, text, text)         to anon, authenticated;
-grant execute on function public.session_info(text)                    to anon, authenticated;
-grant execute on function public.sign_out(text)                        to anon, authenticated;
-grant execute on function public.my_reports(text)                      to anon, authenticated;
+grant execute on function public.public_info()                          to anon, authenticated;
+grant execute on function public.login_start(text, text, text)          to anon, authenticated;
+grant execute on function public.login_resend(text)                     to anon, authenticated;
+grant execute on function public.login_verify(text, text, text)         to anon, authenticated;
+grant execute on function public.session_info(text)                     to anon, authenticated;
+grant execute on function public.sign_out(text)                         to anon, authenticated;
+grant execute on function public.my_reports(text)                       to anon, authenticated;
 grant execute on function public.prepare_upload(text, text, bigint, text) to anon, authenticated;
-grant execute on function public.save_report(text, jsonb)              to anon, authenticated;
-grant execute on function public.upload_slot_ok(text)                  to anon, authenticated;
-grant execute on function public.is_admin()                            to anon, authenticated;
+grant execute on function public.save_report(text, jsonb)               to anon, authenticated;
+grant execute on function public.upload_slot_ok(text)                   to anon, authenticated;
+grant execute on function public.is_admin()                             to anon, authenticated;
 
 -- دوال الإدارة (كل وحدة تتأكد من is_admin بنفسها)
-grant execute on function public.admin_setup_needed()               to authenticated;
-grant execute on function public.claim_admin(text)                  to authenticated;
-grant execute on function public.admin_add(text)                    to authenticated;
-grant execute on function public.admin_review(uuid, text, text)     to authenticated;
-grant execute on function public.admin_approve_many(uuid[])         to authenticated;
-grant execute on function public.admin_delete_report(uuid)          to authenticated;
-grant execute on function public.admin_send_welcome(text)           to authenticated;
-grant execute on function public.admin_remind(date)                 to authenticated;
-grant execute on function public.admin_unlock(text)                 to authenticated;
-grant execute on function public.admin_sign_out_staff(text)         to authenticated;
-grant execute on function public.admin_import_staff(jsonb)          to authenticated;
-grant execute on function public.admin_settings()                   to authenticated;
-grant execute on function public.admin_save_setting(text, text)     to authenticated;
-grant execute on function public.admin_test_mail()                  to authenticated;
+grant execute on function public.admin_setup_needed()                to authenticated;
+grant execute on function public.claim_admin(text)                   to authenticated;
+grant execute on function public.admin_add(text)                     to authenticated;
+grant execute on function public.admin_staff()                       to authenticated;
+grant execute on function public.admin_save_staff(jsonb, text)       to authenticated;
+grant execute on function public.admin_delete_staff(text)            to authenticated;
+grant execute on function public.admin_reset_password(text)          to authenticated;
+grant execute on function public.admin_unlock(text)                  to authenticated;
+grant execute on function public.admin_sign_out_staff(text)          to authenticated;
+grant execute on function public.admin_import_staff(jsonb)           to authenticated;
+grant execute on function public.admin_review(uuid, text, text)      to authenticated;
+grant execute on function public.admin_approve_many(uuid[])          to authenticated;
+grant execute on function public.admin_delete_report(uuid)           to authenticated;
+grant execute on function public.admin_settings()                    to authenticated;
+grant execute on function public.admin_save_setting(text, text)      to authenticated;
+grant execute on function public.admin_save_wa_token(text)           to authenticated;
+grant execute on function public.admin_test_whatsapp(text)           to authenticated;
+grant execute on function public.admin_wa_log()                      to authenticated;
 
 -- التخزين: Bucket خاص. الرفع فقط لمسار محجوز، والقراءة والحذف للإدارة
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -1000,11 +1297,10 @@ create policy "report files delete"  on storage.objects for delete to authentica
 
 
 -- ---------------------------------------------------------------------
--- النتيجة: انسخ admin_setup_code (لأول دخول للإدارة) و mailer_secret (لملف Mailer.gs)
+-- النتيجة: انسخ admin_setup_code لأول دخول للوحة الإدارة
 -- ---------------------------------------------------------------------
 select
   case when exists (select 1 from public.admins) then '(تم تفعيل المسؤول)' else public._cfg('admin_setup_code') end as admin_setup_code,
-  public._cfg('mailer_secret')                                          as mailer_secret,
-  public._mailer_ready()                                                as mailer_ready,
+  public._wa_ready()                                                    as whatsapp_ready,
   (select count(*) from public.staff)                                   as staff_count,
   (select count(*) from public.reports)                                 as reports_count;
