@@ -1,6 +1,7 @@
 /* مرصد — لوحة الإدارة */
 (function () {
   'use strict';
+  var Boot = window.MirsadBoot || { done: function () {} };
   var M = window.Mirsad, Api = M.Api, UI = M.UI, U = M.U, $ = UI.$, $$ = UI.$$;
 
   var S = {
@@ -29,6 +30,7 @@
 
   function afterAuth(email) {
     var showLogin = function (m) {
+      Boot.done();
       $('#viewLogin').classList.remove('hidden');
       $('#loginMsg').textContent = m;
     };
@@ -38,6 +40,7 @@
       if (yes && yes.ok === false) return showLogin(yes.message);
       return Api.setupNeeded().then(function (need) {
         if (need && need.ok === false) return showLogin(need.message);
+        Boot.done();
         if (need === true) {
           $('#loginForm').classList.add('hidden');
           $('#claimForm').classList.remove('hidden');
@@ -63,7 +66,7 @@
   $('#claimCancel').addEventListener('click', function () { Api.adminSignOut().then(function () { location.reload(); }); });
   $('#logoutBtn').addEventListener('click', function () { Api.adminSignOut().then(function () { location.reload(); }); });
 
-  Api.adminSession().then(function (s) { if (s) afterAuth(s.email); else $('#lEmail').focus(); });
+  Api.adminSession().then(function (s) { if (s && s.email) afterAuth(s.email); else { Boot.done(); $('#lEmail').focus(); } });
 
   function openApp(email) {
     $('#viewLogin').classList.add('hidden');
@@ -81,7 +84,7 @@
       $('#ovDate').value = S.ovDate; $('#ovDate').max = S.today;
       $('#fFrom').value = S.filter.from; $('#fTo').value = S.filter.to;
       return refresh();
-    }).then(route);
+    }).then(function () { route(); Boot.done(); });
   }
 
   function refresh() {
@@ -97,6 +100,10 @@
       renderOverview(); renderReports(); renderStaff();
     });
   }
+
+  $('#themeBtn').addEventListener('click', function () {
+    var T = window.MirsadTheme; T.set(T.isDark() ? 'light' : 'dark');
+  });
 
   /* ============================ التنقل ============================ */
 
@@ -429,42 +436,93 @@
   function siteUrl() { return (S.settings && S.settings.site_url) || (location.origin + location.pathname.replace(/admin\.html$/, '')); }
   function companyName() { return (S.settings && S.settings.company_name) || 'مرصد'; }
 
+  // فلترة الموظفين
+  S.people = { status: '', dept: '', view: U.store.get('mirsad-people-view', 'table') };
+
+  function staffRate(s) {
+    var from = U.addDays(S.today, -29);
+    var start = s.createdAt && String(s.createdAt).slice(0, 10) > from ? String(s.createdAt).slice(0, 10) : from;
+    var wd = workdaysBetween(start, S.today);
+    var n = S.reports.filter(function (r) { return r.empNo === s.empNo && r.kind === 'daily' && r.periodStart >= start && isWorkday(r.periodStart); }).length;
+    return { wd: wd, n: n, p: wd ? Math.min(100, Math.round(n / wd * 100)) : 0 };
+  }
+  function rateBar(s, rt) {
+    return s.active && rt.wd ? '<div class="rate"><div class="track"><i class="' + (rt.p >= 80 ? '' : rt.p >= 50 ? 'mid' : 'low') + '" style="width:' + rt.p + '%"></i></div><span class="num">' + rt.p + '%</span></div>' : '<span class="faint">—</span>';
+  }
+  function staffChips(s) {
+    return (s.active ? '' : ' <span class="chip plain">موقوف</span>') + (s.lockedMin > 0 ? ' <span class="chip missing plain">مقفل ' + s.lockedMin + ' د</span>' : '');
+  }
+
   function renderStaff() {
-    var q = norm($('#pQ').value.trim());
-    var act = S.staff.filter(function (s) { return s.active; }).length;
+    var q = norm($('#pQ').value.trim()), P = S.people;
+    var act = S.staff.filter(function (s) { return s.active; });
     var list = S.staff.filter(function (s) {
+      if (P.status === 'active' && !s.active) return false;
+      if (P.status === 'off' && s.active) return false;
+      if (P.status === 'nototp' && (s.totp || !s.active)) return false;
+      if (P.dept && s.dept !== P.dept) return false;
       return !q || norm([s.empNo, s.name, s.username, s.dept, s.title, s.phone, U.phoneLocal(s.phone)].join(' ')).indexOf(q) >= 0;
     });
-    $('#peopleCount').textContent = S.staff.length + ' موظف · ' + act + ' نشط';
+    $('#peopleCount').textContent = S.staff.length + ' موظف · ' + act.length + ' نشط';
     $('#staffEmpty').classList.toggle('hidden', S.staff.length > 0);
-    var from = U.addDays(S.today, -29), counts = {};
-    S.reports.forEach(function (r) { if (r.kind === 'daily' && r.periodStart >= from) counts[r.empNo] = (counts[r.empNo] || 0) + 1; });
+
+    // المؤشرات
+    var rates = act.map(staffRate).filter(function (r) { return r.wd; });
+    var avg = rates.length ? Math.round(rates.reduce(function (a, r) { return a + r.p; }, 0) / rates.length) : null;
+    var linked = act.filter(function (s) { return s.totp; }).length;
+    var sentToday = dailyOn(S.today), nToday = act.filter(function (s) { return sentToday[s.empNo]; }).length;
+    $('#peopleKpis').innerHTML =
+      '<div class="kpi"><span>الموظفين النشطين</span><b>' + act.length + '<small> / ' + S.staff.length + '</small></b></div>' +
+      '<div class="kpi"><span>أرسلوا تقرير اليوم</span><b>' + nToday + '<small> / ' + act.length + '</small></b><div class="meter"><i style="width:' + (act.length ? Math.round(nToday / act.length * 100) : 0) + '%"></i></div></div>' +
+      '<div class="kpi' + (avg != null && avg < 60 ? ' warn' : '') + '"><span>متوسط الالتزام · 30 يوم</span><b>' + (avg == null ? '—' : avg + '<small>%</small>') + '</b></div>' +
+      '<div class="kpi link' + (linked < act.length ? ' warn' : '') + '" data-pfilter="nototp"><span>ربطوا تطبيق المصادقة</span><b>' + linked + '<small> / ' + act.length + '</small></b></div>';
+    $$('#peopleKpis [data-pfilter]').forEach(function (k) { k.addEventListener('click', function () { setPeopleStatus(k.dataset.pfilter); }); });
+
+    // الأقسام
+    var depts = {}; S.staff.forEach(function (s) { if (s.dept) depts[s.dept] = (depts[s.dept] || 0) + 1; });
+    $('#pDept').innerHTML = '<option value="">كل الأقسام</option>' + Object.keys(depts).sort().map(function (d) {
+      return '<option value="' + U.esc(d) + '"' + (d === P.dept ? ' selected' : '') + '>' + U.esc(d) + ' (' + depts[d] + ')</option>';
+    }).join('');
+
+    var cards = P.view === 'cards';
+    $$('#pView button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === P.view); });
+    $('#staffTableCard').classList.toggle('hidden', cards);
+    $('#staffCards').classList.toggle('hidden', !cards);
+    $('#pNone').classList.toggle('hidden', !(S.staff.length && !list.length));
+
+    if (cards) {
+      $('#staffCards').innerHTML = list.map(function (s) {
+        var rt = staffRate(s);
+        return '<article class="p-card card' + (s.active ? '' : ' off') + '" data-emp="' + U.esc(s.empNo) + '" tabindex="0">' +
+          '<div class="p-top"><span class="avatar lg">' + U.esc(initials(s.name)) + '</span>' +
+          '<div class="grow"><b>' + U.esc(s.name) + '</b><small>' + U.esc(s.title || '—') + '</small></div></div>' +
+          '<div class="p-tags"><span class="chip plain">' + U.esc(s.dept || 'بدون قسم') + '</span>' + staffChips(s) +
+          (s.totp ? '' : ' <span class="chip plain warn-chip">ما ربط التطبيق</span>') + '</div>' +
+          '<div class="p-rate"><span class="faint">الالتزام</span>' + rateBar(s, rt) + '</div>' +
+          '<div class="p-foot"><span class="num faint">' + U.esc(s.empNo) + ' · ' + U.esc(s.username) + '</span><span class="faint">' + (s.lastLogin ? U.esc(U.relative(s.lastLogin)) : 'ما دخل') + '</span></div></article>';
+      }).join('');
+      $$('#staffCards .p-card').forEach(function (c) {
+        c.addEventListener('click', function () { openStaff(c.dataset.emp); });
+        c.addEventListener('keydown', function (e) { if (e.key === 'Enter') openStaff(c.dataset.emp); });
+      });
+      return;
+    }
+
     $('#staffTable tbody').innerHTML = list.map(function (s) {
-      var start = s.createdAt && String(s.createdAt).slice(0, 10) > from ? String(s.createdAt).slice(0, 10) : from;
-      var wd = workdaysBetween(start, S.today), n = counts[s.empNo] || 0;
-      var p = wd ? Math.min(100, Math.round(n / wd * 100)) : 0;
-      var locked = s.lockedMin > 0;
+      var rt = staffRate(s);
       return '<tr class="click' + (s.active ? '' : ' off') + '" data-emp="' + U.esc(s.empNo) + '">' +
-        '<td class="who"><b>' + U.esc(s.name) + (s.active ? '' : ' <span class="chip plain">موقوف</span>') + (locked ? ' <span class="chip missing plain">مقفل ' + s.lockedMin + ' د</span>' : '') + '</b>' +
-          '<small><span class="num">' + U.esc(s.empNo) + '</span> · <span class="num" dir="ltr">' + U.esc(s.username) + '</span>' + (s.title ? ' · ' + U.esc(s.title) : '') + '</small></td>' +
+        '<td class="who"><div class="row gap"><span class="avatar">' + U.esc(initials(s.name)) + '</span><div><b>' + U.esc(s.name) + staffChips(s) + '</b>' +
+          '<small><span class="num">' + U.esc(s.empNo) + '</span> · <span class="num" dir="ltr">' + U.esc(s.username) + '</span>' + (s.title ? ' · ' + U.esc(s.title) : '') + '</small></div></div></td>' +
         '<td class="hide-sm">' + U.esc(s.dept || '—') + '</td>' +
         '<td class="hide-md">' + (s.totp ? '<span class="chip approved plain">مربوط</span>' : '<span class="chip plain">ما ربط للحين</span>') + '</td>' +
         '<td class="hide-sm faint" style="font-size:12.5px">' + (s.lastLogin ? U.esc(U.relative(s.lastLogin)) : 'ما دخل') + '</td>' +
-        '<td>' + (s.active && wd ? '<div class="rate"><div class="track"><i class="' + (p >= 80 ? '' : p >= 50 ? 'mid' : 'low') + '" style="width:' + p + '%"></i></div><span class="num">' + p + '%</span></div>' : '—') + '</td>' +
-        '<td class="acts"><div class="menu"><button class="btn plain sm" data-menu aria-label="خيارات">⋯</button><div class="menu-list">' +
-          '<button data-a="edit">تعديل البيانات</button>' +
-          '<button data-a="reports">عرض تقاريره</button>' +
-          '<button data-a="reset">كلمة مرور جديدة</button>' +
-          (s.totp ? '<button data-a="totp">إعادة ربط تطبيق المصادقة</button>' : '') +
-          (locked ? '<button data-a="unlock">فك الإيقاف المؤقت</button>' : '') +
-          '<button data-a="signout">إنهاء جلساته المفتوحة</button>' +
-          '<button data-a="delete" class="danger">حذف الموظف</button>' +
-        '</div></div></td></tr>';
+        '<td>' + rateBar(s, rt) + '</td>' +
+        '<td class="acts"><div class="menu"><button class="btn plain sm" data-menu aria-label="خيارات">⋯</button><div class="menu-list">' + menuItems(s) + '</div></div></td></tr>';
     }).join('');
     $$('#staffTable tbody tr').forEach(function (tr) {
       tr.addEventListener('click', function (e) {
         if (e.target.closest('.menu')) return;
-        staffForm(staffBy(tr.dataset.emp));
+        openStaff(tr.dataset.emp);
       });
     });
     $$('#staffTable [data-menu]').forEach(function (b) {
@@ -483,6 +541,111 @@
       });
     });
   }
+  function menuItems(s) {
+    return '<button data-a="profile">الملف الشخصي</button>' +
+      '<button data-a="edit">تعديل البيانات</button>' +
+      '<button data-a="reports">عرض تقاريره</button>' +
+      '<button data-a="reset">كلمة مرور جديدة</button>' +
+      (s.totp ? '<button data-a="totp">إعادة ربط تطبيق المصادقة</button>' : '') +
+      (s.lockedMin > 0 ? '<button data-a="unlock">فك الإيقاف المؤقت</button>' : '') +
+      '<button data-a="signout">إنهاء جلساته المفتوحة</button>' +
+      '<button data-a="delete" class="danger">حذف الموظف</button>';
+  }
+  function setPeopleStatus(v) {
+    S.people.status = v;
+    $$('#pStatus button').forEach(function (x) { x.classList.toggle('on', x.dataset.v === v); });
+    renderStaff();
+  }
+  $$('#pStatus button').forEach(function (b) { b.addEventListener('click', function () { setPeopleStatus(b.dataset.v); }); });
+  $('#pDept').addEventListener('change', function () { S.people.dept = this.value; renderStaff(); });
+  $$('#pView button').forEach(function (b) {
+    b.addEventListener('click', function () { S.people.view = b.dataset.v; U.store.set('mirsad-people-view', b.dataset.v); renderStaff(); });
+  });
+
+  /* ---------- الملف الشخصي للموظف ---------- */
+  function ensureDrawer() {
+    if (drawer) { document.removeEventListener('keydown', drawer.onKey); return drawer; }
+    var back = document.createElement('div'); back.className = 'drawer-back';
+    var el = document.createElement('aside'); el.className = 'drawer'; el.setAttribute('role', 'dialog');
+    document.body.appendChild(back); document.body.appendChild(el);
+    back.addEventListener('click', closeDrawer);
+    drawer = { back: back, el: el };
+    document.body.classList.add('locked');
+    requestAnimationFrame(function () { back.classList.add('in'); el.classList.add('in'); });
+    return drawer;
+  }
+
+  function openStaff(empNo) {
+    var s = staffBy(empNo);
+    if (!s) return;
+    var rt = staffRate(s);
+    var mine = S.reports.filter(function (r) { return r.empNo === s.empNo; });
+    var month = S.today.slice(0, 7);
+    var inMonth = mine.filter(function (r) { return String(r.periodStart).slice(0, 7) === month; }).length;
+    // آخر 30 يوم: مربع لكل يوم عمل
+    var strip = '', d = U.addDays(S.today, -29), daily = {};
+    mine.forEach(function (r) { if (r.kind === 'daily') daily[r.periodStart] = r; });
+    for (; d <= S.today; d = U.addDays(d, 1)) {
+      if (!isWorkday(d)) continue;
+      var r = daily[d], cls = r ? r.status : (s.createdAt && d < String(s.createdAt).slice(0, 10) ? 'na' : d === S.today ? 'na' : 'missing');
+      strip += '<i class="' + cls + '" title="' + U.esc(U.longDate(d) + ' · ' + (r ? U.STATUS[r.status] : 'ما أرسل')) + '"' + (r ? ' data-rid="' + U.esc(r.id) + '"' : '') + '></i>';
+    }
+    var info = [
+      ['الرقم الوظيفي', '<span class="num">' + U.esc(s.empNo) + '</span>'],
+      ['اسم المستخدم', '<span class="num">' + U.esc(s.username) + '</span>'],
+      ['القسم', U.esc(s.dept || '—')], ['المسمى الوظيفي', U.esc(s.title || '—')],
+      ['الجوال', s.phone ? '<span class="num">' + U.esc(U.phoneLocal(s.phone)) + '</span>' : '—'],
+      ['تطبيق المصادقة', s.totp ? '<span class="chip approved plain">مربوط</span>' : '<span class="chip plain">ما ربط للحين</span>'],
+      ['كلمة المرور', s.passChangedAt ? 'آخر تغيير ' + U.esc(U.relative(s.passChangedAt)) : '—'],
+      ['أُضيف', s.createdAt ? U.esc(U.longDate(String(s.createdAt).slice(0, 10))) : '—']
+    ];
+    var recent = mine.slice(0, 8);
+    var html =
+      '<div class="drawer-head"><span class="avatar xl">' + U.esc(initials(s.name)) + '</span><div class="grow"><h3>' + U.esc(s.name) + '</h3>' +
+        '<div class="faint" style="font-size:13px">' + U.esc([s.title, s.dept].filter(Boolean).join(' · ') || '—') + '</div>' +
+        '<div class="row gap-s wrap" style="margin-top:6px">' + (s.active ? '<span class="chip approved">نشط</span>' : '<span class="chip plain">موقوف</span>') + staffChips(s).replace(' <span class="chip plain">موقوف</span>', '') + '</div></div>' +
+        '<button class="btn plain sm" data-x aria-label="إغلاق">✕</button></div>' +
+      '<div class="drawer-body">' +
+        '<div class="facts" style="margin-top:0"><div><span>الالتزام · 30 يوم</span><b>' + (rt.wd ? rt.p + '%' : '—') + '</b></div><div><span>تقارير هذا الشهر</span><b>' + inMonth + '</b></div><div><span>آخر دخول</span><b style="font-family:var(--font);font-size:13.5px">' + (s.lastLogin ? U.esc(U.relative(s.lastLogin)) : 'ما دخل') + '</b></div></div>' +
+        '<h4>آخر 30 يوم</h4><div class="strip">' + strip + '</div>' +
+        '<div class="cal-legend"><span><i class="k approved"></i>معتمد</span><span><i class="k pending"></i>قيد المراجعة</span><span><i class="k returned"></i>تعديل</span><span><i class="k missing"></i>ما أرسل</span></div>' +
+        '<h4>البيانات</h4><dl class="info">' + info.map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>'; }).join('') + '</dl>' +
+        '<h4>آخر التقارير</h4>' + (recent.length ? '<ul class="mini-list p-reports">' + recent.map(function (r) {
+          return '<li class="clickable" data-rid="' + U.esc(r.id) + '"><div class="t"><b>' + U.esc(U.period(r)) + '</b><small>' + U.KIND[r.kind] + ' · <span class="num">' + U.esc(r.ref) + '</span></small></div><span class="chip ' + r.status + '">' + U.STATUS[r.status] + '</span></li>';
+        }).join('') + '</ul>' : '<p class="faint">ما أرسل تقارير في آخر 60 يوم.</p>') +
+      '</div>' +
+      '<div class="drawer-foot"><div class="row gap wrap">' +
+        '<button class="btn primary" data-pa="edit">تعديل البيانات</button>' +
+        '<button class="btn ghost" data-pa="reset">كلمة مرور جديدة</button>' +
+        (s.phone ? '<a class="btn wa" target="_blank" rel="noopener noreferrer" href="' + U.esc(U.waLink(s.phone, 'السلام عليكم ' + s.name.split(' ')[0] + '،\n')) + '">واتساب</a>' : '') +
+        '<div class="menu"><button class="btn plain" data-menu>المزيد ⋯</button><div class="menu-list">' +
+          (s.totp ? '<button data-a="totp">إعادة ربط تطبيق المصادقة</button>' : '') +
+          (s.lockedMin > 0 ? '<button data-a="unlock">فك الإيقاف المؤقت</button>' : '') +
+          '<button data-a="reports">كل تقاريره</button>' +
+          '<button data-a="signout">إنهاء جلساته المفتوحة</button>' +
+          '<button data-a="delete" class="danger">حذف الموظف</button></div></div>' +
+      '</div></div>';
+
+    var dr = ensureDrawer();
+    dr.el.innerHTML = html;
+    dr.onKey = function (e) { if (e.key === 'Escape') closeDrawer(); };
+    document.addEventListener('keydown', dr.onKey);
+    var el = dr.el;
+    $('[data-x]', el).addEventListener('click', closeDrawer);
+    $$('[data-rid]', el).forEach(function (x) { x.addEventListener('click', function () { openReport(x.dataset.rid, mine); }); });
+    $$('[data-pa]', el).forEach(function (b) { b.addEventListener('click', function () { closeDrawer(); staffAction(b.dataset.pa, s); }); });
+    var mb = $('[data-menu]', el);
+    mb.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var m = mb.parentNode, open = m.classList.contains('open');
+      closeMenus();
+      if (!open) { m.classList.add('open'); placeMenu(mb, m.querySelector('.menu-list')); }
+    });
+    $$('.menu [data-a]', el).forEach(function (b) {
+      b.addEventListener('click', function (e) { e.stopPropagation(); closeMenus(); closeDrawer(); staffAction(b.dataset.a, s); });
+    });
+  }
+
   function staffBy(empNo) { return S.staff.filter(function (s) { return s.empNo === empNo; })[0]; }
 
   // القائمة تطلع فوق الجدول، وتنفتح لفوق لو ما في مكان تحت
@@ -503,6 +666,7 @@
 
   function staffAction(a, s) {
     if (!s) return;
+    if (a === 'profile') return openStaff(s.empNo);
     if (a === 'edit') return staffForm(s);
     if (a === 'reports') { $('#fQ').value = s.empNo; S.filter.q = s.empNo; setStatusFilter(''); location.hash = '#reports'; return; }
     if (a === 'unlock') return Api.unlock(s.empNo).then(function (r) { UI.toast(r && r.ok ? 'انفك الإيقاف' : (r && r.message) || 'تعذر', r && r.ok ? 'ok' : 'bad'); refresh(); });

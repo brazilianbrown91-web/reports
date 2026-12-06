@@ -21,6 +21,21 @@
   --r: 12px;
   --r-sm: 8px;
   --shadow: 0 1px 0 rgba(29, 31, 75, .04), 0 8px 24px -14px rgba(29, 31, 75, .22);
+  --brand: #1d1f4b;          /* الأزرار الرئيسية */
+  --brand-2: #2c2f6b;
+  --nav: #1d1f4b;            /* القائمة الجانبية */
+  --surface-2: #fafafd;      /* تمرير الماوس، رؤوس الجداول */
+  --surface-3: #f1f1f6;      /* خلفيات خفيفة */
+  --input: #ffffff;
+  --hover: rgba(29, 31, 75, .05);
+  --dim: #c9cbd8;
+  --bar: #cfd2ea;
+  --pending: #5a60c4;
+  --pending-soft: #eef0fb;
+  --pending-ink: #3a3f8f;
+  --ok-ink: #1b5e43;
+  --warn-ink: #6b4310;
+  --warn-line: #f1d3ac;
   --font: "Readex Pro", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --ease: cubic-bezier(.22, .8, .24, 1);
@@ -69,14 +84,14 @@ p { margin: 0; }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 .btn svg { width: 18px; height: 18px; flex: none; }
-.btn.primary { background: var(--ink); color: #fff; }
-.btn.primary:hover:not(:disabled) { background: var(--ink-2); }
+.btn.primary { background: var(--brand); color: #fff; }
+.btn.primary:hover:not(:disabled) { background: var(--brand-2); }
 .btn.accent { background: var(--amber); color: #2a1800; }
 .btn.accent:hover:not(:disabled) { background: #f0a050; }
 .btn.ghost { background: transparent; border-color: var(--line-2); }
 .btn.ghost:hover:not(:disabled) { background: var(--surface); border-color: var(--faint); }
 .btn.plain { background: transparent; padding: 0 10px; min-height: 36px; color: var(--muted); }
-.btn.plain:hover { color: var(--ink); background: rgba(29, 31, 75, .05); }
+.btn.plain:hover { color: var(--ink); background: var(--hover); }
 .btn.danger { background: var(--bad); color: #fff; }
 .btn.ok { background: var(--ok); color: #fff; }
 .btn.sm { min-height: 34px; padding: 0 12px; font-size: 13.5px; }
@@ -96,7 +111,7 @@ p { margin: 0; }
 .field > span small { font-weight: 400; color: var(--faint); margin-inline-start: 4px; }
 .input, .textarea, .select {
   width: 100%; min-height: 44px; padding: 10px 12px;
-  border: 1px solid var(--line-2); border-radius: var(--r-sm); background: #fff;
+  border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--input);
   outline: none; transition: border-color .15s, box-shadow .15s;
 }
 .textarea { resize: vertical; min-height: 110px; line-height: 1.75; }
@@ -108,11 +123,11 @@ p { margin: 0; }
 .digits { display: flex; gap: 8px; direction: ltr; justify-content: center; }
 .digit {
   width: 46px; height: 56px; text-align: center; font: 600 24px var(--mono); color: var(--ink);
-  border: 1px solid var(--line-2); border-radius: 10px; background: #fff; outline: none;
+  border: 1px solid var(--line-2); border-radius: 10px; background: var(--input); outline: none;
   transition: border-color .15s, box-shadow .15s, background .15s;
 }
 .digit:focus { border-color: var(--ink-2); box-shadow: 0 0 0 3px rgba(44, 47, 107, .12); }
-.digit.on { background: var(--ink-soft); border-color: #c9cce6; }
+.digit.on { background: var(--ink-soft); border-color: var(--line-2); }
 .shake { animation: shake .4s; }
 @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 
@@ -129,14 +144,14 @@ p { margin: 0; }
 }
 .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .chip.plain::before { display: none; }
-.chip.pending { background: #eef0fb; color: #3a3f8f; }
+.chip.pending { background: var(--pending-soft); color: var(--pending-ink); }
 .chip.approved { background: var(--ok-soft); color: var(--ok); }
 .chip.returned { background: var(--warn-soft); color: var(--warn); }
 .chip.missing { background: var(--bad-soft); color: var(--bad); }
 
-.seg { display: inline-flex; padding: 3px; background: #ebecf3; border-radius: 10px; gap: 2px; }
+.seg { display: inline-flex; padding: 3px; background: var(--surface-3); border-radius: 10px; gap: 2px; }
 .seg button { border: 0; background: transparent; padding: 7px 16px; border-radius: 8px; cursor: pointer; font-weight: 500; font-size: 14px; color: var(--muted); }
-.seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(29, 31, 75, .12); }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(29, 31, 75, .12); }
 
 .empty { text-align: center; padding: 40px 20px; color: var(--muted); }
 .empty svg { width: 40px; height: 40px; color: var(--line-2); margin-bottom: 8px; }
@@ -145,13 +160,13 @@ p { margin: 0; }
 .toasts { position: fixed; inset-inline: 0; bottom: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 90; pointer-events: none; padding: 0 12px; }
 .toast {
   pointer-events: auto; max-width: 440px; padding: 11px 16px; border-radius: 10px;
-  background: var(--ink); color: #fff; font-size: 14px; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .35);
+  background: var(--brand); color: #fff; font-size: 14px; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .35);
   opacity: 0; transform: translateY(10px); transition: opacity .25s var(--ease), transform .25s var(--ease);
 }
 .toast.in { opacity: 1; transform: none; }
 .toast.bad { background: var(--bad); }
 .toast.ok { background: var(--ok); }
-.toast.info { background: #fff; color: var(--ink); border: 1px solid var(--line-2); border-inline-start: 4px solid var(--amber); }
+.toast.info { background: var(--surface); color: var(--ink); border: 1px solid var(--line-2); border-inline-start: 4px solid var(--amber); }
 
 /* ---------- النوافذ ---------- */
 .modal-back {
@@ -162,7 +177,7 @@ p { margin: 0; }
 .modal-back.in { opacity: 1; }
 .modal {
   width: 100%; max-width: 460px; max-height: calc(100vh - 32px); overflow: auto;
-  background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .4);
+  background: var(--surface); border-radius: 14px; padding: 22px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .4);
   transform: translateY(8px) scale(.99); transition: transform .2s var(--ease);
 }
 .modal.wide { max-width: 720px; }
@@ -171,7 +186,7 @@ p { margin: 0; }
 .modal .row.end { margin-top: 18px; }
 
 /* ---------- شريط علوي ---------- */
-.topbar { background: var(--ink); color: #fff; }
+.topbar { background: var(--nav); color: #fff; }
 .topbar-in { max-width: 1120px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; }
 .brand b { font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
@@ -182,3 +197,51 @@ p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- الوضع الليلي ---------- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #eceeff;
+  --ink-2: #c3c6f5;
+  --ink-soft: #272a4d;
+  --bg: #0f1020;
+  --surface: #181a2e;
+  --surface-2: #1e2037;
+  --surface-3: #23253e;
+  --input: #131427;
+  --text: #d9dbec;
+  --muted: #9b9eba;
+  --faint: #70738f;
+  --line: #2a2c46;
+  --line-2: #393c5a;
+  --ok: #43b884;
+  --ok-soft: #15302a;
+  --ok-ink: #8fdcb7;
+  --warn: #e7a24f;
+  --warn-soft: #36270f;
+  --warn-ink: #f2c98f;
+  --warn-line: #5a4320;
+  --bad: #f2776c;
+  --bad-soft: #3a1d22;
+  --brand: #4a50b8;
+  --brand-2: #5a61cc;
+  --nav: #14152a;
+  --hover: rgba(255, 255, 255, .06);
+  --dim: #3d4060;
+  --bar: #343760;
+  --pending: #7d83ea;
+  --pending-soft: #252a55;
+  --pending-ink: #b8bcff;
+  --shadow: 0 1px 0 rgba(0, 0, 0, .2), 0 8px 24px -14px rgba(0, 0, 0, .6);
+}
+html[data-theme="dark"] .modal-back, html[data-theme="dark"] .drawer-back { background: rgba(0, 0, 0, .55); }
+html[data-theme="dark"] .btn.accent { color: #2a1800; }
+html[data-theme="dark"] img.logo { filter: brightness(1.1); }
+html { transition: background-color .2s; }
+
+/* شاشة التحميل: تظهر بس لو فيه جلسة محفوظة، بدل ما تطلع صفحة الدخول لحظة */
+.splash { display: none; }
+html.booting .splash { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 100; }
+html.booting .splash > div { display: grid; justify-items: center; gap: 18px; }
+html.booting .splash .spin { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid var(--line-2); border-top-color: var(--amber); animation: spin .8s linear infinite; }
+html.booting #viewAuth, html.booting #viewLogin { display: none !important; }

@@ -198,6 +198,9 @@
     sessionInfo: function (tok) { return rpc('session_info', { p_token: tok }); },
     signOut: function (tok) { return rpc('sign_out', { p_token: tok }); },
     myReports: function (tok) { return rpc('my_reports', { p_token: tok }); },
+    mySessions: function (tok) { return rpc('my_sessions', { p_token: tok }); },
+    signOutOthers: function (tok) { return rpc('sign_out_others', { p_token: tok }); },
+    changePassword: function (tok, o, n) { return rpc('change_my_password', { p_token: tok, p_old: o, p_new: n }); },
     uploadFile: function (tok, file, type) {
       return rpc('prepare_upload', { p_token: tok, p_type: type, p_size: file.size, p_name: file.name }).then(function (res) {
         if (!res || !res.ok) return res;

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-session="mirsad-staff">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,10 +15,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/theme.css?v=2612t">
-<link rel="stylesheet" href="assets/staff.css?v=2612t">
+<script src="assets/boot.js?v=2612u"></script>
+<link rel="stylesheet" href="assets/theme.css?v=2612u">
+<link rel="stylesheet" href="assets/staff.css?v=2612u">
 </head>
 <body>
+<div class="splash" aria-hidden="true"><div><img src="assets/mark.svg" width="56" height="56" alt=""><i class="spin"></i></div></div>
 
 
 <!-- ============ تسجيل الدخول ============ -->
@@ -127,128 +129,250 @@
   </section>
 </main>
 
-<!-- ============ صفحة الموظف ============ -->
-<div id="viewApp" class="hidden">
-  <header class="topbar">
-    <div class="topbar-in">
-      <a class="brand" href="#" id="brandLink"><span data-mark="34" data-light="1"></span><div><b id="companyName">مرصد</b><small>تقارير الموظفين</small></div></a>
-      <div class="grow"></div>
-      <div class="who"><b id="meName"></b><small><span class="num" id="meNo"></span> · <span id="meDept"></span></small></div>
-      <button class="btn plain sm" id="signOutBtn" title="تسجيل الخروج">
+<!-- ============ بوابة الموظف ============ -->
+<div id="viewApp" class="app hidden">
+  <aside class="side-nav">
+    <a class="brand" href="#home"><span data-mark="34" data-light="1"></span><div><b class="company-name">مرصد</b><small>بوابة الموظف</small></div></a>
+    <nav class="side-links" aria-label="القائمة">
+      <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>الرئيسية</a>
+      <a href="#new" data-view="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>تقرير جديد</a>
+      <a href="#reports" data-view="reports"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>تقاريري<em class="nav-badge"></em></a>
+      <a href="#account" data-view="account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>حسابي</a>
+    </nav>
+    <div class="side-foot">
+      <a class="me-mini" href="#account"><span class="avatar me-avatar"></span><div><b class="me-name"></b><small class="me-sub"></small></div></a>
+      <button class="btn plain sm" type="button" data-signout>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17l5-5-5-5"/><path d="M20 12H9"/><path d="M12 19H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
-        <span class="hide-sm">خروج</span>
+        تسجيل الخروج
       </button>
     </div>
-  </header>
+  </aside>
 
-  <main class="page">
-    <section class="hello">
-      <div>
-        <p class="muted" id="todayText"></p>
-        <h1 id="helloText"></h1>
-      </div>
-      <div id="todayState"></div>
-    </section>
-
-    <section class="stats" id="stats"></section>
-
-    <section class="returned card hidden" id="returnedBox"></section>
-
-    <div class="layout">
-      <section class="card composer" id="composer">
-        <div class="card-head">
-          <h3 id="composerTitle">تقرير جديد</h3>
-          <div class="seg" id="kindSeg" role="tablist">
-            <button type="button" data-kind="daily" class="on" role="tab">يومي</button>
-            <button type="button" data-kind="weekly" role="tab">أسبوعي</button>
-          </div>
+  <div class="app-main">
+    <header class="app-top">
+      <a class="mob-brand" href="#home"><span data-mark="30" data-light="1"></span><b class="company-name">مرصد</b></a>
+      <h1 class="top-title" id="topTitle">الرئيسية</h1>
+      <div class="grow"></div>
+      <button class="icon-btn" type="button" id="themeBtn" aria-label="تغيير المظهر" title="الوضع الليلي">
+        <svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <div class="bell-wrap">
+        <button class="icon-btn" type="button" id="bellBtn" aria-label="الإشعارات" aria-expanded="false">
+          <svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>
+          <em id="bellCount"></em>
+        </button>
+        <div class="bell-panel hidden" id="bellPanel" role="dialog" aria-label="الإشعارات">
+          <div class="bell-head"><b>الإشعارات</b><span class="faint" id="bellSub"></span></div>
+          <ul class="bell-list" id="bellList"></ul>
         </div>
-        <div class="card-pad stack">
+      </div>
+      <a class="avatar top-avatar me-avatar" href="#account" aria-label="حسابي"></a>
+    </header>
+
+    <main class="views">
+      <!-- الرئيسية -->
+      <section class="view" data-view="home">
+        <div class="hero">
           <div>
-            <div class="label-row"><span class="lbl" id="periodLabel">اليوم</span></div>
-            <div class="periods" id="periods"></div>
+            <p class="muted" id="todayText"></p>
+            <h2 id="helloText"></h2>
           </div>
+          <div id="todayState"></div>
+        </div>
 
-          <div class="banner hidden" id="banner"></div>
+        <div class="home-grid">
+          <section class="card today-card" id="todayCard"></section>
 
-          <form id="reportForm" class="stack" novalidate>
-            <label class="field">
-              <span>وش أنجزت؟ <small>مطلوب</small><em class="counter" id="doneCount"></em></span>
-              <textarea class="textarea" id="fDone" maxlength="4000" rows="5" placeholder="- خلصت مطابقة كشف البنك لشهر نوفمبر&#10;- رديت على 8 طلبات من العملاء"></textarea>
-            </label>
-            <label class="field">
-              <span>وش خطتك الجاية؟</span>
-              <textarea class="textarea short" id="fNext" maxlength="2000" rows="3" placeholder="المهام اللي بتشتغل عليها بعدين"></textarea>
-            </label>
-            <label class="field">
-              <span>عوائق أو دعم تحتاجه</span>
-              <textarea class="textarea short" id="fBlockers" maxlength="2000" rows="2" placeholder="اتركه فاضي لو ما فيه"></textarea>
-            </label>
-
-            <div class="metrics">
-              <label class="field">
-                <span>ساعات العمل</span>
-                <input class="input ltr" id="fHours" type="number" inputmode="decimal" min="0" max="24" step="0.5" placeholder="8">
-              </label>
-              <div class="field">
-                <span>نسبة الإنجاز <b class="num" id="progressVal">—</b></span>
-                <input type="range" id="fProgress" min="0" max="100" step="5" value="0" class="range">
-                <div class="range-scale"><span>0</span><span>50</span><span>100</span></div>
+          <section class="card stats-card">
+            <div class="card-head"><h3>التزامي</h3><span class="faint" id="statsMonth"></span></div>
+            <div class="card-pad">
+              <div class="ring-row">
+                <div class="ring" id="ring"><svg viewBox="0 0 44 44"><circle class="trk" cx="22" cy="22" r="18"/><circle class="val" cx="22" cy="22" r="18" pathLength="100"/></svg><b class="num" id="ringVal">0%</b></div>
+                <div class="mini-stats" id="miniStats"></div>
+              </div>
+              <div class="hours-chart">
+                <div class="row between"><span class="lbl">ساعات آخر 10 أيام عمل</span><span class="faint" id="hoursAvg"></span></div>
+                <div class="hbars" id="hbars"></div>
               </div>
             </div>
+          </section>
 
-            <div class="field">
-              <span>المرفقات <small>حتى 5 ملفات · PDF، صور، Word، Excel، PowerPoint · 10MB للملف</small></span>
-              <label class="drop" id="drop">
-                <input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.docx,.xlsx,.pptx" class="sr">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-                <span>اسحب الملفات هنا أو <u>اختر من جهازك</u></span>
-              </label>
-              <ul class="files" id="fileList"></ul>
-            </div>
+          <section class="card notes-card">
+            <div class="card-head"><h3>ملاحظات الإدارة</h3><a class="link-btn" href="#reports">كل التقارير</a></div>
+            <ul class="notes" id="notesList"></ul>
+          </section>
 
-            <p class="form-msg" id="reportMsg" role="alert"></p>
-            <div class="row between wrap gap">
-              <span class="faint draft-note" id="draftNote"></span>
-              <div class="row gap">
-                <button class="btn ghost hidden" type="button" id="cancelEdit">إلغاء التعديل</button>
-                <button class="btn primary" type="submit" id="submitBtn">إرسال التقرير</button>
+          <section class="card cal-card">
+            <div class="card-head">
+              <h3 id="calTitle"></h3>
+              <div class="row gap-s">
+                <button class="btn plain sm icon" id="calNext" aria-label="الشهر التالي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button>
+                <button class="btn plain sm icon" id="calPrev" aria-label="الشهر السابق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg></button>
               </div>
             </div>
-          </form>
+            <div class="card-pad">
+              <div class="cal" id="cal"></div>
+              <div class="cal-legend">
+                <span><i class="k approved"></i>معتمد</span><span><i class="k pending"></i>قيد المراجعة</span>
+                <span><i class="k returned"></i>تعديل</span><span><i class="k missing"></i>لم يُرسل</span>
+              </div>
+            </div>
+          </section>
         </div>
       </section>
 
-      <aside class="side">
-        <section class="card">
+      <!-- تقرير جديد -->
+      <section class="view hidden" data-view="new">
+        <section class="card composer" id="composer">
           <div class="card-head">
-            <h3 id="calTitle"></h3>
-            <div class="row gap-s">
-              <button class="btn plain sm icon" id="calNext" aria-label="الشهر التالي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button>
-              <button class="btn plain sm icon" id="calPrev" aria-label="الشهر السابق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></svg></button>
+            <h3 id="composerTitle">تقرير جديد</h3>
+            <div class="seg" id="kindSeg" role="tablist">
+              <button type="button" data-kind="daily" class="on" role="tab">يومي</button>
+              <button type="button" data-kind="weekly" role="tab">أسبوعي</button>
             </div>
           </div>
-          <div class="card-pad">
-            <div class="cal" id="cal"></div>
-            <div class="cal-legend">
-              <span><i class="k approved"></i>معتمد</span><span><i class="k pending"></i>قيد المراجعة</span>
-              <span><i class="k returned"></i>تعديل</span><span><i class="k missing"></i>لم يُرسل</span>
+          <div class="card-pad stack">
+            <div>
+              <div class="label-row"><span class="lbl" id="periodLabel">اليوم</span></div>
+              <div class="periods" id="periods"></div>
             </div>
+
+            <div class="banner hidden" id="banner"></div>
+
+            <form id="reportForm" class="stack" novalidate>
+              <label class="field">
+                <span>وش أنجزت؟ <small>مطلوب</small><em class="counter" id="doneCount"></em></span>
+                <textarea class="textarea" id="fDone" maxlength="4000" rows="5" placeholder="- خلصت مطابقة كشف البنك لشهر نوفمبر&#10;- رديت على 8 طلبات من العملاء"></textarea>
+              </label>
+              <label class="field">
+                <span>وش خطتك الجاية؟</span>
+                <textarea class="textarea short" id="fNext" maxlength="2000" rows="3" placeholder="المهام اللي بتشتغل عليها بعدين"></textarea>
+              </label>
+              <label class="field">
+                <span>عوائق أو دعم تحتاجه</span>
+                <textarea class="textarea short" id="fBlockers" maxlength="2000" rows="2" placeholder="اتركه فاضي لو ما فيه"></textarea>
+              </label>
+
+              <div class="metrics">
+                <label class="field">
+                  <span>ساعات العمل</span>
+                  <input class="input ltr" id="fHours" type="number" inputmode="decimal" min="0" max="24" step="0.5" placeholder="8">
+                </label>
+                <div class="field">
+                  <span>نسبة الإنجاز <b class="num" id="progressVal">—</b></span>
+                  <input type="range" id="fProgress" min="0" max="100" step="5" value="0" class="range">
+                  <div class="range-scale"><span>0</span><span>50</span><span>100</span></div>
+                </div>
+              </div>
+
+              <div class="field">
+                <span>المرفقات <small>حتى 5 ملفات · PDF، صور، Word، Excel، PowerPoint · 10MB للملف</small></span>
+                <label class="drop" id="drop">
+                  <input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.docx,.xlsx,.pptx" class="sr">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+                  <span>اسحب الملفات هنا أو <u>اختر من جهازك</u></span>
+                </label>
+                <ul class="files" id="fileList"></ul>
+              </div>
+
+              <p class="form-msg" id="reportMsg" role="alert"></p>
+              <div class="row between wrap gap form-foot">
+                <span class="faint draft-note" id="draftNote"></span>
+                <div class="row gap">
+                  <button class="btn ghost hidden" type="button" id="cancelEdit">إلغاء التعديل</button>
+                  <button class="btn primary" type="submit" id="submitBtn">إرسال التقرير</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </section>
+      </section>
+
+      <!-- تقاريري -->
+      <section class="view hidden" data-view="reports">
+        <div class="list-tools card">
+          <div class="seg" id="histStatus">
+            <button type="button" data-v="" class="on">الكل</button>
+            <button type="button" data-v="pending">قيد المراجعة</button>
+            <button type="button" data-v="returned">تعديل</button>
+            <button type="button" data-v="approved">معتمد</button>
+          </div>
+          <div class="row gap grow">
+            <select class="select" id="histKind" aria-label="النوع"><option value="">كل الأنواع</option><option value="daily">يومي</option><option value="weekly">أسبوعي</option></select>
+            <input class="input grow" id="histQ" type="search" placeholder="بحث في تقاريري">
+          </div>
+        </div>
+        <section class="card">
+          <div class="card-head"><h3>سجل التقارير</h3><span class="faint" id="histCount"></span></div>
+          <ul class="history" id="history"></ul>
+        </section>
+      </section>
+
+      <!-- حسابي -->
+      <section class="view hidden" data-view="account">
+        <section class="card profile">
+          <span class="avatar xl me-avatar"></span>
+          <div class="grow">
+            <h2 class="me-name"></h2>
+            <p class="muted" id="profTitle"></p>
           </div>
         </section>
 
-        <section class="card">
-          <div class="card-head"><h3>تقاريري</h3><span class="faint" id="histCount"></span></div>
-          <ul class="history" id="history"></ul>
-        </section>
-      </aside>
-    </div>
-  </main>
+        <div class="acct-grid">
+          <section class="card">
+            <div class="card-head"><h3>بياناتي</h3></div>
+            <dl class="info" id="profInfo"></dl>
+            <p class="faint card-note">لتعديل بياناتك تواصل مع الإدارة.</p>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h3>الأمان</h3></div>
+            <ul class="sec-list">
+              <li>
+                <span class="sec-ico"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+                <div class="grow"><b>كلمة المرور</b><small id="passInfo">—</small></div>
+                <button class="btn ghost sm" type="button" id="changePassBtn">تغيير</button>
+              </li>
+              <li>
+                <span class="sec-ico"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/><circle cx="12" cy="10.5" r="3.6"/><path d="M12 8.8v1.8l1.2.8"/></svg></span>
+                <div class="grow"><b>تطبيق المصادقة</b><small id="totpInfo">—</small></div>
+                <span class="chip approved">مفعّل</span>
+              </li>
+            </ul>
+            <div class="card-head topline"><h3>الأجهزة المسجّلة</h3><button class="btn plain sm" type="button" id="signOthersBtn">خروج من الأجهزة الثانية</button></div>
+            <ul class="devices" id="devices"><li class="empty">جاري التحميل…</li></ul>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h3>المظهر</h3></div>
+            <div class="card-pad">
+              <div class="seg theme-seg" id="themeSeg">
+                <button type="button" data-v="light">فاتح</button>
+                <button type="button" data-v="dark">داكن</button>
+                <button type="button" data-v="auto">تلقائي</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <button class="btn ghost block signout-big" type="button" data-signout>تسجيل الخروج</button>
+      </section>
+    </main>
+  </div>
+
+  <!-- الشريط السفلي (الجوال) -->
+  <nav class="tabbar" aria-label="التنقل">
+    <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span>الرئيسية</span></a>
+    <a href="#new" data-view="new" class="tab-new"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i><span>تقرير جديد</span></a>
+    <a href="#reports" data-view="reports"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>تقاريري</span><em class="nav-badge"></em></a>
+    <a href="#account" data-view="account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>حسابي</span></a>
+  </nav>
 </div>
 
 <script src="config.js"></script>
-<script src="assets/core.js?v=2612t"></script>
-<script src="assets/vendor/qrcode.js?v=2612t"></script>
-<script src="assets/staff.js?v=2612t"></script>
+<script src="assets/core.js?v=2612u"></script>
+<script src="assets/vendor/qrcode.js?v=2612u"></script>
+<script src="assets/staff.js?v=2612u"></script>
 </body>
 </html>

@@ -641,6 +641,63 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object('ok', true, 'company', public._cfg('company_name'));
 $$;
 
+-- ---------- حساب الموظف ----------
+
+-- الأجهزة اللي داخل منها الحين
+create or replace function public.my_sessions(p_token text) returns jsonb
+language plpgsql security definer set search_path = public, private as $$
+declare s public.staff; v_h text := public._hash(p_token);
+begin
+  s := public._session_staff(p_token);
+  if s.emp_no is null then return public._fail('انتهت الجلسة. سجّل دخولك من جديد', 'SESSION'); end if;
+  return jsonb_build_object('ok', true,
+    'passChangedAt', s.pass_changed_at,
+    'totpSince', (select t.enabled_at from private.totp t where t.emp_no = s.emp_no and t.enabled),
+    'sessions', coalesce((select jsonb_agg(jsonb_build_object('device', x.device, 'at', x.created_at, 'current', x.token_hash = v_h)
+                                           order by x.token_hash = v_h desc, x.created_at desc)
+                          from public.staff_sessions x where x.emp_no = s.emp_no and x.expires_at > now()), '[]'::jsonb));
+end $$;
+
+-- تسجيل الخروج من كل الأجهزة الثانية (هذا الجهاز يبقى)
+create or replace function public.sign_out_others(p_token text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s public.staff; n int;
+begin
+  s := public._session_staff(p_token);
+  if s.emp_no is null then return public._fail('انتهت الجلسة. سجّل دخولك من جديد', 'SESSION'); end if;
+  delete from public.staff_sessions where emp_no = s.emp_no and token_hash <> public._hash(p_token);
+  get diagnostics n = row_count;
+  return jsonb_build_object('ok', true, 'count', n);
+end $$;
+
+-- الموظف يغيّر كلمة مروره بنفسه. 5 محاولات خاطئة لكلمة المرور الحالية ← إيقاف 15 دقيقة
+create or replace function public.change_my_password(p_token text, p_old text, p_new text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s public.staff; v_key text; v_wait int; v_err text; v_new text := coalesce(p_new, '');
+begin
+  s := public._session_staff(p_token);
+  if s.emp_no is null then return public._fail('انتهت الجلسة. سجّل دخولك من جديد', 'SESSION'); end if;
+  v_key := 'pwd:' || s.emp_no;
+  v_wait := public._rl_wait(v_key);
+  if v_wait > 0 then return public._fail('محاولات كثيرة. حاول بعد ' || v_wait || ' دقيقة', 'LOCKED'); end if;
+  if char_length(coalesce(p_old, '')) > 72 or s.pass_hash <> extensions.crypt(coalesce(p_old, ''), s.pass_hash) then
+    if public._rl_hit(v_key, 5, 15, 15) then
+      perform public._log('security', 'إيقاف تغيير كلمة المرور للموظف ' || s.emp_no || ' 15 دقيقة بعد 5 محاولات خاطئة');
+      return public._fail('محاولات كثيرة. حاول بعد 15 دقيقة', 'LOCKED');
+    end if;
+    return public._fail('كلمة المرور الحالية غير صحيحة', 'BADPASS');
+  end if;
+  v_err := public._staff_check(s.emp_no, s.username, s.full_name, '', v_new, true);
+  if v_err is not null then return public._fail(v_err); end if;
+  if v_new = p_old then return public._fail('كلمة المرور الجديدة لازم تختلف عن الحالية'); end if;
+  delete from public.rate_limits where key = v_key;
+  update public.staff set pass_hash = public._bcrypt(v_new), pass_changed_at = now(), updated_at = now() where emp_no = s.emp_no;
+  delete from public.staff_sessions where emp_no = s.emp_no and token_hash <> public._hash(p_token);
+  perform public._log('security', 'الموظف ' || s.full_name || ' (' || s.emp_no || ') غيّر كلمة مروره');
+  return jsonb_build_object('ok', true);
+end $$;
+
+
 -- ---------------------------------------------------------------------
 -- 4. تقارير الموظف
 -- ---------------------------------------------------------------------
@@ -1160,6 +1217,9 @@ grant execute on function public.login_start(text, text, text)          to anon,
 grant execute on function public.login_verify(text, text, text)         to anon, authenticated;
 grant execute on function public.session_info(text)                     to anon, authenticated;
 grant execute on function public.sign_out(text)                         to anon, authenticated;
+grant execute on function public.my_sessions(text)                      to anon, authenticated;
+grant execute on function public.sign_out_others(text)                  to anon, authenticated;
+grant execute on function public.change_my_password(text, text, text)   to anon, authenticated;
 grant execute on function public.my_reports(text)                       to anon, authenticated;
 grant execute on function public.prepare_upload(text, text, bigint, text) to anon, authenticated;
 grant execute on function public.save_report(text, jsonb)               to anon, authenticated;
