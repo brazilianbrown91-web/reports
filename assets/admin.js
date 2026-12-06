@@ -154,7 +154,7 @@
     var missing = act.filter(function (s) { return !sent[s.empNo]; });
     $('#missingList').innerHTML = missing.length ? missing.map(function (s) {
       return '<li><span class="avatar">' + U.esc(initials(s.name)) + '</span><div class="t"><b>' + U.esc(s.name) + '</b><small><span class="num">' + U.esc(s.empNo) + '</span> · ' + U.esc(s.dept || '—') + '</small></div>' +
-        (isWorkday(day) ? '<a class="btn wa sm" target="_blank" rel="noopener noreferrer" title="تذكير على واتساب" href="' +
+        (isWorkday(day) && s.phone ? '<a class="btn wa sm" target="_blank" rel="noopener noreferrer" title="تذكير على واتساب" href="' +
           U.esc(U.waLink(s.phone, 'السلام عليكم ' + s.name.split(' ')[0] + '، تذكير بتقرير ' + U.longDate(day) + ' في بوابة التقارير:\n' + siteUrl())) + '">تذكير</a>' : '') + '</li>';
     }).join('') : '<li class="empty">' + (act.length ? 'الكل أرسل تقريره' : 'ما فيه موظفين نشطين') + '</li>';
 
@@ -448,13 +448,14 @@
         '<td class="who"><b>' + U.esc(s.name) + (s.active ? '' : ' <span class="chip plain">موقوف</span>') + (locked ? ' <span class="chip missing plain">مقفل ' + s.lockedMin + ' د</span>' : '') + '</b>' +
           '<small><span class="num">' + U.esc(s.empNo) + '</span> · <span class="num" dir="ltr">' + U.esc(s.username) + '</span>' + (s.title ? ' · ' + U.esc(s.title) : '') + '</small></td>' +
         '<td class="hide-sm">' + U.esc(s.dept || '—') + '</td>' +
-        '<td class="hide-md"><span class="num" dir="ltr" style="font-size:13px">' + U.esc(U.phoneLocal(s.phone)) + '</span></td>' +
+        '<td class="hide-md">' + (s.totp ? '<span class="chip approved plain">مربوط</span>' : '<span class="chip plain">ما ربط للحين</span>') + '</td>' +
         '<td class="hide-sm faint" style="font-size:12.5px">' + (s.lastLogin ? U.esc(U.relative(s.lastLogin)) : 'ما دخل') + '</td>' +
         '<td>' + (s.active && wd ? '<div class="rate"><div class="track"><i class="' + (p >= 80 ? '' : p >= 50 ? 'mid' : 'low') + '" style="width:' + p + '%"></i></div><span class="num">' + p + '%</span></div>' : '—') + '</td>' +
         '<td class="acts"><div class="menu"><button class="btn plain sm" data-menu aria-label="خيارات">⋯</button><div class="menu-list">' +
           '<button data-a="edit">تعديل البيانات</button>' +
           '<button data-a="reports">عرض تقاريره</button>' +
           '<button data-a="reset">كلمة مرور جديدة</button>' +
+          (s.totp ? '<button data-a="totp">إعادة ربط تطبيق المصادقة</button>' : '') +
           (locked ? '<button data-a="unlock">فك الإيقاف المؤقت</button>' : '') +
           '<button data-a="signout">إنهاء جلساته المفتوحة</button>' +
           '<button data-a="delete" class="danger">حذف الموظف</button>' +
@@ -506,6 +507,17 @@
     if (a === 'reports') { $('#fQ').value = s.empNo; S.filter.q = s.empNo; setStatusFilter(''); location.hash = '#reports'; return; }
     if (a === 'unlock') return Api.unlock(s.empNo).then(function (r) { UI.toast(r && r.ok ? 'انفك الإيقاف' : (r && r.message) || 'تعذر', r && r.ok ? 'ok' : 'bad'); refresh(); });
     if (a === 'signout') return Api.signOutStaff(s.empNo).then(function (r) { UI.toast(r && r.ok ? 'انتهت ' + (r.count || 0) + ' جلسة' : (r && r.message) || 'تعذر', r && r.ok ? 'ok' : 'bad'); });
+    if (a === 'totp') {
+      return UI.confirm('إعادة ربط تطبيق المصادقة لـ ' + s.name,
+        'استخدمها لو الموظف غيّر جواله أو حذف التطبيق. الرمز القديم يوقف، وأول ما يدخل بكلمة مروره يطلع له رمز QR جديد يصوّره. لو هو داخل الحين بيطلع من حسابه.', 'إعادة الربط').then(function (ok) {
+        if (!ok) return;
+        Api.resetTotp(s.empNo).then(function (r) {
+          if (!r || !r.ok) return UI.toast((r && r.message) || 'تعذر', 'bad');
+          UI.toast('تم. أول ما يدخل يربط التطبيق من جديد', 'ok');
+          refresh();
+        });
+      });
+    }
     if (a === 'reset') {
       return UI.confirm('كلمة مرور جديدة لـ ' + s.name, 'بنولّد كلمة مرور جديدة، والقديمة ما تشتغل بعدها. لو الموظف داخل الحين، بيطلع من حسابه.', 'توليد').then(function (ok) {
         if (!ok) return;
@@ -531,7 +543,8 @@
       'الرابط: ' + siteUrl() + '\n' +
       'اسم المستخدم: ' + s.username + '\n' +
       'كلمة المرور: ' + pass + '\n\n' +
-      'بعد كلمة المرور يوصلك رمز تحقق على واتساب هذا الرقم. لا تعطي كلمة المرور أو الرمز لأي أحد.';
+      'قبل أول دخول نزّل تطبيق Google Authenticator في جوالك (مجاني). بعد كلمة المرور يطلع لك رمز QR صوّره بالتطبيق، وبعدها كل دخول تكتب الرمز اللي يطلع في التطبيق.\n' +
+      'لا تعطي كلمة المرور أو الرمز لأي أحد.';
   }
   function showCredentials(s, pass, title) {
     var m = UI.modal(
@@ -541,11 +554,11 @@
         '<div><span>الموظف</span><b>' + U.esc(s.name) + '</b></div>' +
         '<div><span>اسم المستخدم</span><b class="num" dir="ltr">' + U.esc(s.username) + '</b></div>' +
         '<div><span>كلمة المرور</span><b class="num pass" dir="ltr">' + U.esc(pass) + '</b></div>' +
-        '<div><span>جوال الواتساب</span><b class="num" dir="ltr">' + U.esc(U.phoneLocal(s.phone)) + '</b></div>' +
+        (s.phone ? '<div><span>الجوال</span><b class="num" dir="ltr">' + U.esc(U.phoneLocal(s.phone)) + '</b></div>' : '') +
       '</div>' +
       '<div class="row end gap wrap">' +
         '<button class="btn ghost" id="credCopy">نسخ</button>' +
-        '<a class="btn wa" id="credWa" target="_blank" rel="noopener noreferrer" href="' + U.esc(U.waLink(s.phone, credText(s, pass))) + '">إرسال له على واتساب</a>' +
+        (s.phone ? '<a class="btn wa" id="credWa" target="_blank" rel="noopener noreferrer" href="' + U.esc(U.waLink(s.phone, credText(s, pass))) + '">إرسال له على واتساب</a>' : '') +
         '<button class="btn primary" data-close>تم</button>' +
       '</div>', { noFocus: true });
     $('#credCopy', m.el).addEventListener('click', function () {
@@ -564,7 +577,7 @@
         '<label class="field"><span>المسمى الوظيفي</span><input class="input" id="sfTitle" maxlength="60" value="' + U.esc(s ? s.title : '') + '"></label>' +
       '</div>' +
       '<datalist id="deptList">' + Object.keys(depts).map(function (d) { return '<option value="' + U.esc(d) + '">'; }).join('') + '</datalist>' +
-      '<label class="field"><span>جوال الواتساب <small>يوصله عليه رمز الدخول</small></span><input class="input ltr num" id="sfPhone" inputmode="tel" dir="ltr" maxlength="20" placeholder="05XXXXXXXX" value="' + U.esc(s ? U.phoneLocal(s.phone).replace(/ /g, '') : '') + '"></label>' +
+      '<label class="field"><span>الجوال <small>اختياري، عشان ترسل له بيانات الدخول والتذكير على واتساب</small></span><input class="input ltr num" id="sfPhone" inputmode="tel" dir="ltr" maxlength="20" placeholder="05XXXXXXXX" value="' + U.esc(s ? U.phoneLocal(s.phone).replace(/ /g, '') : '') + '"></label>' +
       '<div class="cred-box stack">' +
         '<b class="cred-title">بيانات الدخول</b>' +
         '<label class="field"><span>اسم المستخدم <small>حروف إنجليزية وأرقام و . _ -</small></span><input class="input ltr" id="sfUser" dir="ltr" maxlength="32" autocapitalize="none" spellcheck="false" placeholder="مثال: sara.q" value="' + U.esc(s ? s.username : '') + '"></label>' +
@@ -583,7 +596,7 @@
     $('#sfNo', m.el).addEventListener('input', function () { var v = U.digits(this.value).slice(0, 8); if (v !== this.value) this.value = v; });
     $('#sfUser', m.el).addEventListener('input', function () { var v = this.value.toLowerCase().replace(/\s+/g, ''); if (v !== this.value) this.value = v; });
     // اقتراح اسم مستخدم من الرقم الوظيفي لو الحقل فاضي
-    if (!s) $('#sfNo', m.el).addEventListener('change', function () { var u = $('#sfUser', m.el); if (!u.value && this.value) u.value = 'u' + this.value; });
+    if (!s) $('#sfNo', m.el).addEventListener('input', function () { $('#sfUser', m.el).placeholder = this.value ? 'u' + this.value : 'مثال: sara.q'; });
 
     $('#sf', m.el).addEventListener('submit', function (e) {
       e.preventDefault();
@@ -591,12 +604,12 @@
       var row = {
         empNo: U.digits($('#sfNo', m.el).value), name: $('#sfName', m.el).value.trim().replace(/\s+/g, ' '),
         dept: $('#sfDept', m.el).value.trim(), title: $('#sfTitle', m.el).value.trim(),
-        phone: U.phone($('#sfPhone', m.el).value), username: $('#sfUser', m.el).value.trim().toLowerCase(),
+        phone: U.phone($('#sfPhone', m.el).value), username: ($('#sfUser', m.el).value.trim() || (s ? '' : /^u\d+$/.test($('#sfUser', m.el).placeholder) ? $('#sfUser', m.el).placeholder : '')).toLowerCase(),
         password: $('#sfPass', m.el).value, active: $('#sfActive', m.el).checked
       };
       if (row.name.length < 2) { msg.textContent = 'اكتب اسم الموظف'; return; }
       if (!/^\d{2,8}$/.test(row.empNo)) { msg.textContent = 'الرقم الوظيفي من 2 إلى 8 أرقام'; return; }
-      if (!U.phoneOk(row.phone)) { msg.textContent = 'رقم الجوال غير صحيح. اكتبه مثل 0501234567'; return; }
+      if (row.phone && !U.phoneOk(row.phone)) { msg.textContent = 'رقم الجوال غير صحيح. اكتبه مثل 0501234567، أو اتركه فاضي'; return; }
       if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(row.username)) { msg.textContent = 'اسم المستخدم من 3 إلى 32: حروف إنجليزية وأرقام و . _ -'; return; }
       if (!s && !row.password) { msg.textContent = 'اكتب كلمة المرور أو اضغط توليد'; return; }
       if (row.password && (row.password.length < 8 || !/\d/.test(row.password) || !/\D/.test(row.password))) { msg.textContent = 'كلمة المرور 8 أحرف على الأقل، فيها حروف وأرقام'; return; }
@@ -620,6 +633,7 @@
     var m = UI.modal(
       '<h3>استيراد موظفين</h3><p class="muted">انسخ الأعمدة من Excel أو Google Sheets والصقها هنا بهذا الترتيب:<br>' +
       '<b>الرقم الوظيفي · الاسم · القسم · المسمى · الجوال · اسم المستخدم · كلمة المرور</b><br>' +
+      'الجوال اختياري (اتركه فاضي لو ما تبيه). ' +
       'كلمة المرور اختيارية: لو تركتها فاضية للموظف الجديد، النظام يولّد له وحدة وتطلع لك بعد الاستيراد. الموظف الموجود تتحدث بياناته وتبقى كلمة مروره.</p>' +
       '<textarea class="textarea paste" id="impText" placeholder="10452&#9;سارة العتيبي&#9;المالية&#9;محاسبة&#9;0501234567&#9;sara.o"></textarea>' +
       '<div id="impPrev"></div><p class="form-msg" id="impMsg"></p>' +
@@ -630,7 +644,7 @@
         var c = l.split(/\t|;|,(?=\S)/).map(function (x) { return x.trim(); });
         var r = { empNo: U.digits(c[0]), name: c[1] || '', dept: c[2] || '', title: c[3] || '', phone: U.phone(c[4] || ''),
                   username: (c[5] || '').toLowerCase(), password: c[6] || '' };
-        r.bad = !/^\d{2,8}$/.test(r.empNo) ? 'الرقم الوظيفي' : r.name.length < 2 ? 'الاسم' : !U.phoneOk(r.phone) ? 'الجوال'
+        r.bad = !/^\d{2,8}$/.test(r.empNo) ? 'الرقم الوظيفي' : r.name.length < 2 ? 'الاسم' : r.phone && !U.phoneOk(r.phone) ? 'الجوال'
           : !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(r.username) ? 'اسم المستخدم'
           : r.password && (r.password.length < 8 || !/\d/.test(r.password) || !/\D/.test(r.password) || r.password.toLowerCase().indexOf(r.username) >= 0) ? 'كلمة المرور' : '';
         return r;
@@ -669,7 +683,7 @@
           '<div class="preview-table"><table class="table"><thead><tr><th>الموظف</th><th>اسم المستخدم</th><th>كلمة المرور</th><th></th></tr></thead><tbody>' +
           cred.map(function (c) {
             return '<tr><td>' + U.esc(c.name) + '</td><td class="num" dir="ltr">' + U.esc(c.username) + '</td><td class="num" dir="ltr">' + U.esc(c.password) + '</td>' +
-              '<td><a class="btn wa sm" target="_blank" rel="noopener noreferrer" href="' + U.esc(U.waLink(c.phone, credText(c, c.password))) + '">واتساب</a></td></tr>';
+              '<td>' + (c.phone ? '<a class="btn wa sm" target="_blank" rel="noopener noreferrer" href="' + U.esc(U.waLink(c.phone, credText(c, c.password))) + '">واتساب</a>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '') +
       '<div class="row end gap">' + (cred.length ? '<button class="btn ghost" id="credCsv">تنزيل CSV</button>' : '') + '<button class="btn primary" data-close>تم</button></div>', { wide: true, noFocus: true });
@@ -719,14 +733,6 @@
       $('#sCompany').value = st.company_name || '';
       $('#sSite').value = st.site_url || '';
       $('#sDeadline').value = st.daily_deadline || '';
-      $('#sWaPhoneId').value = st.wa_phone_id || '';
-      $('#sWaTemplate').value = st.wa_template || '';
-      $('#sWaLang').value = st.wa_lang || '';
-      $('#sWaVersion').value = st.wa_api_version || '';
-      $('#sWaToken').value = '';
-      $('#sWaToken').placeholder = st.wa_token_set ? 'محفوظ (آخره ' + st.wa_token_tail + '). اتركه فاضي لو ما تبي تغيّره' : 'الصق التوكن هنا';
-      $('#waState').innerHTML = st.wa ? '<span class="chip approved">مفعّل</span>' : '<span class="chip missing">غير مفعّل</span>';
-      loadWaLog();
     });
   }
 
@@ -757,65 +763,6 @@
     saveMany([['company_name', name], ['site_url', $('#sSite').value.trim()], ['daily_deadline', $('#sDeadline').value]], $('#setSave'))
       .then(function (ok) { done(ok); if (ok === true) $('#companyName').textContent = name; });
   });
-
-  $('#waForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var btn = $('#waSave'), token = $('#sWaToken').value.trim();
-    saveMany([['wa_phone_id', U.digits($('#sWaPhoneId').value)], ['wa_template', $('#sWaTemplate').value.trim()],
-              ['wa_lang', $('#sWaLang').value.trim()], ['wa_api_version', $('#sWaVersion').value.trim()]], btn).then(function (ok) {
-      if (ok === false) return;
-      if (!token) return done(ok);
-      UI.busy(btn, true);
-      Api.saveWaToken(token).then(function (res) {
-        UI.busy(btn, false);
-        if (!res || !res.ok) { UI.toast((res && res.message) || 'تعذر حفظ التوكن', 'bad'); return; }
-        done(true);
-      });
-    });
-  });
-
-  $('#waTestForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var b = $('#waTestBtn'), phone = U.phone($('#waTestPhone').value);
-    if (!U.phoneOk(phone)) { UI.toast('رقم الجوال غير صحيح. اكتبه مثل 0501234567', 'bad'); return; }
-    UI.busy(b, true);
-    Api.testWhatsapp(phone).then(function (res) {
-      if (!res || !res.ok) { UI.busy(b, false); UI.toast((res && res.message) || 'تعذر الإرسال', 'bad'); return; }
-      UI.toast('طلع الطلب إلى ' + res.phone + '. ننتظر رد واتساب…', 'ok');
-      // pg_net يرسل بعد ثواني، فنشيّك على الرد مرتين
-      setTimeout(loadWaLog, 3500);
-      setTimeout(function () { UI.busy(b, false); loadWaLog(); }, 8000);
-    });
-  });
-  $('#waLogRefresh').addEventListener('click', loadWaLog);
-
-  var WA_STATE = { sent: ['وصل لواتساب', 'approved'], failed: ['فشل', 'missing'], pending: ['قيد الإرسال', 'pending'], unknown: ['غير معروف', 'plain'] };
-  function loadWaLog() {
-    var box = $('#waLog');
-    Api.waLog().then(function (res) {
-      if (!res || !res.ok) { box.innerHTML = '<li class="empty">' + U.esc((res && res.message) || 'تعذر التحميل') + '</li>'; return; }
-      box.innerHTML = res.log.length ? res.log.map(function (x) {
-        var st = WA_STATE[x.status] || WA_STATE.unknown, who = x.kind === 'test' ? 'تجربة' : (staffBy(x.empNo) || {}).name || x.empNo;
-        return '<li><div class="row between gap"><span><b>' + U.esc(who) + '</b> <span class="num faint" dir="ltr">' + U.esc(x.phone) + '</span></span>' +
-          '<span class="row gap-s"><span class="faint" style="font-size:12px">' + U.esc(U.relative(x.at)) + '</span><span class="chip plain ' + st[1] + '">' + st[0] + '</span></span></div>' +
-          (x.message ? '<div class="wa-err" dir="auto">' + U.esc(x.message) + '<br><span class="faint">' + U.esc(waHint(x.message)) + '</span></div>' : '') + '</li>';
-      }).join('') : '<li class="empty">ما طلعت رسائل للحين</li>';
-    });
-  }
-  // شرح مختصر لأشهر أخطاء Meta
-  function waHint(msg) {
-    var m = String(msg);
-    if (/#?190|expired|Session has expired|Invalid OAuth|access token/i.test(m)) return 'التوكن منتهي أو غلط. استخدم توكن دائم (System User) من Meta Business.';
-    if (/132001|does not exist/i.test(m)) return 'اسم القالب أو لغته ما يطابق اللي في WhatsApp Manager.';
-    if (/132000|parameters/i.test(m)) return 'القالب لازم يكون من نوع Authentication وفيه زر نسخ الرمز.';
-    if (/131030|not in allowed list|recipient/i.test(m)) return 'رقم الاختبار من Meta يرسل بس للأرقام المضافة في قائمة المستلمين، أو استخدم رقم إرسال حقيقي.';
-    if (/131047|re-engagement|24 hours/i.test(m)) return 'لازم الرسالة تكون بقالب معتمد.';
-    if (/133010|not registered/i.test(m)) return 'رقم الإرسال ما هو مسجّل في WhatsApp Cloud API.';
-    if (/131026|undeliverable/i.test(m)) return 'الرقم ما عليه واتساب أو ما يقدر يستقبل.';
-    if (/#?100|Unsupported|phone number id|Object with ID/i.test(m)) return 'Phone number ID غلط، أو التوكن ما له صلاحية عليه.';
-    if (/#?131056|pair rate/i.test(m)) return 'رسائل كثيرة لنفس الرقم. انتظر دقيقة.';
-    return '';
-  }
 
   $('#addAdminForm').addEventListener('submit', function (e) {
     e.preventDefault();

@@ -194,7 +194,6 @@
     mode: 'live',
     publicInfo: function () { return rpc('public_info'); },
     loginStart: function (user, pass) { return rpc('login_start', { p_user: user, p_pass: pass, p_device: U.device() }); },
-    loginResend: function (challenge) { return rpc('login_resend', { p_challenge: challenge }); },
     loginVerify: function (challenge, code) { return rpc('login_verify', { p_challenge: challenge, p_code: code, p_device: U.device() }); },
     sessionInfo: function (tok) { return rpc('session_info', { p_token: tok }); },
     signOut: function (tok) { return rpc('sign_out', { p_token: tok }); },
@@ -244,6 +243,7 @@
     saveStaff: function (s, original) { return rpc('admin_save_staff', { p: s, p_orig: original || null }); },
     deleteStaff: function (empNo) { return rpc('admin_delete_staff', { p_emp: empNo }); },
     resetPassword: function (empNo) { return rpc('admin_reset_password', { p_emp: empNo }); },
+    resetTotp: function (empNo) { return rpc('admin_reset_totp', { p_emp: empNo }); },
     review: function (id, decision, note) { return rpc('admin_review', { p_id: id, p_decision: decision, p_note: note || '' }); },
     approveMany: function (ids) { return rpc('admin_approve_many', { p_ids: ids }); },
     deleteReport: function (id) {
@@ -265,9 +265,6 @@
     importStaff: function (rows) { return rpc('admin_import_staff', { p_rows: rows }); },
     settings: function () { return rpc('admin_settings'); },
     saveSetting: function (k, v) { return rpc('admin_save_setting', { p_key: k, p_value: v }); },
-    saveWaToken: function (t) { return rpc('admin_save_wa_token', { p_token: t }); },
-    testWhatsapp: function (phone) { return rpc('admin_test_whatsapp', { p_phone: phone }); },
-    waLog: function () { return rpc('admin_wa_log'); },
     addAdmin: function (email) { return rpc('admin_add', { p_email: email }); },
     log: function () {
       return client().then(function (c) { return c.from('audit_log').select('*').order('id', { ascending: false }).limit(300); }).then(q);

@@ -14,10 +14,11 @@
   $$('[data-mark]').forEach(function (el) { el.outerHTML = UI.mark(+el.dataset.mark, !!el.dataset.light); });
 
   /* ============================ الدخول ============================ */
-  // الخطوة 1: اسم المستخدم + كلمة المرور  ←  الخطوة 2: رمز من 6 أرقام على واتساب
+  // الخطوة 1: اسم المستخدم + كلمة المرور
+  // الخطوة 2: الرمز من تطبيق المصادقة (وأول مرة: ربط التطبيق برمز QR)
 
-  var userInput = $('#userInput'), passInput = $('#passInput'), loginMsg = $('#loginMsg'), codeMsg = $('#codeMsg');
-  var challenge = '', cdLeft = 0, ttlLeft = 0, ticker = null, verifying = false;
+  var userInput = $('#userInput'), passInput = $('#passInput'), loginMsg = $('#loginMsg');
+  var challenge = '', verifying = false, issuer = 'مرصد';
 
   userInput.addEventListener('input', function () { loginMsg.textContent = ''; });
   passInput.addEventListener('input', function () { loginMsg.textContent = ''; });
@@ -55,41 +56,72 @@
         return;
       }
       challenge = res.challenge;
-      openCodeStep(res);
+      if (res.step === 'enroll') openEnroll(res); else openStep('#stepCode', codeBox);
     });
   });
 
-  var codeBox = UI.codeInput($('#codeBoxes'), 6, function (code) {
+  function showStep(id) {
+    ['#formLogin', '#stepEnroll', '#stepCode'].forEach(function (x) { $(x).classList.toggle('hidden', x !== id); });
+  }
+  function openStep(id, box) {
+    showStep(id);
+    $(id === '#stepCode' ? '#codeMsg' : '#enrollMsg').textContent = '';
+    box.clear();
+  }
+
+  // رابط otpauth: يفتح Google Authenticator أو Microsoft Authenticator ويضيف الحساب
+  function otpUri(r) {
+    var label = encodeURIComponent(r.issuer || issuer) + ':' + encodeURIComponent(r.account);
+    return 'otpauth://totp/' + label + '?secret=' + r.secret + '&issuer=' + encodeURIComponent(r.issuer || issuer) +
+      '&algorithm=SHA1&digits=6&period=30';
+  }
+  function openEnroll(r) {
+    var uri = otpUri(r);
+    $('#secretKey').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
+    $('#otpLink').href = uri;
+    var box = $('#qrBox');
+    box.innerHTML = '';
+    if (window.qrcode) {
+      var qr = window.qrcode(0, 'M');
+      qr.addData(uri);
+      qr.make();
+      box.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 3, scalable: true });
+    } else {
+      box.innerHTML = '<p class="muted">تعذر عرض الرمز. استخدم «أدخل المفتاح يدوي» تحت.</p>';
+    }
+    openStep('#stepEnroll', enrollBox);
+  }
+  $('#copyKey').addEventListener('click', function () {
+    U.copy($('#secretKey').textContent.replace(/\s/g, '')).then(function (ok) { UI.toast(ok ? 'نسخنا المفتاح' : 'حدد المفتاح وانسخه يدوي', ok ? 'ok' : 'bad'); });
+  });
+
+  function verify(box, msgEl, code) {
     if (verifying) return;
     verifying = true;
-    codeBox.disable(true);
-    setCodeMsg('');
+    box.disable(true);
+    msgEl.textContent = '';
     Api.loginVerify(challenge, code).then(function (res) {
       verifying = false;
-      codeBox.disable(false);
+      box.disable(false);
       if (!res || !res.ok) {
         if (res && res.code === 'RESTART') { backToLogin(res.message); return; }
-        setCodeMsg((res && res.message) || 'تعذر التحقق');
-        codeBox.shake(); codeBox.clear();
+        msgEl.textContent = (res && res.message) || 'تعذر التحقق';
+        box.shake(); box.clear();
         return;
       }
-      stopTicker();
       passInput.value = '';
       U.session.set(SKEY, { token: res.token });
       state.token = res.token;
       state.me = res.me;
-      // آخر موعد واسم الجهة يجون من session_info
+      if (res.enrolled) UI.toast('تم تفعيل تطبيق المصادقة. المرة الجاية خذ الرمز منه مباشرة', 'ok', 6000);
       Api.sessionInfo(res.token).then(function (info) {
         if (info && info.ok) applySession(info);
         enterApp();
       });
     });
-  });
-
-  function setCodeMsg(text, info) {
-    codeMsg.textContent = text;
-    codeMsg.classList.toggle('info', !!info);
   }
+  var codeBox = UI.codeInput($('#codeBoxes'), 6, function (code) { verify(codeBox, $('#codeMsg'), code); });
+  var enrollBox = UI.codeInput($('#enrollBoxes'), 6, function (code) { verify(enrollBox, $('#enrollMsg'), code); });
 
   function applySession(info) {
     if (info.me) state.me = info.me;
@@ -98,62 +130,21 @@
     if (info.company) $('#companyName').textContent = info.company;
   }
 
-  function openCodeStep(res) {
-    $('#formLogin').classList.add('hidden');
-    $('#stepCode').classList.remove('hidden');
-    $('#codePhone').textContent = res.phone || '';
-    setCodeMsg(res.resent === false ? 'أرسلنا لك رمز قبل شوي. استخدمه، أو انتظر وأعد الإرسال.' : '', true);
-    codeBox.clear();
-    startTicker(res.cooldown || 60, res.ttl || 300);
-  }
-
   function backToLogin(msg) {
-    stopTicker();
     challenge = '';
-    $('#stepCode').classList.add('hidden');
-    $('#formLogin').classList.remove('hidden');
+    showStep('#formLogin');
     loginMsg.textContent = msg || '';
     passInput.value = '';
     (userInput.value ? passInput : userInput).focus();
   }
-  $('#backBtn').addEventListener('click', function () { backToLogin(''); });
-
-  $('#resendBtn').addEventListener('click', function () {
-    var btn = this;
-    UI.busy(btn, true);
-    Api.loginResend(challenge).then(function (res) {
-      UI.busy(btn, false);
-      if (!res || !res.ok) {
-        if (res && res.code === 'RESTART') { backToLogin(res.message); return; }
-        setCodeMsg((res && res.message) || 'تعذر الإرسال');
-        renderTicker();
-        return;
-      }
-      setCodeMsg('');
-      if (res.resent !== false) UI.toast('أرسلنا رمز جديد على واتساب');
-      codeBox.clear();
-      startTicker(res.cooldown || 60, res.ttl || 300);
-    });
-  });
-
-  function mmss(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
-  function startTicker(cd, ttl) {
-    stopTicker(); cdLeft = cd; ttlLeft = ttl; renderTicker();
-    ticker = setInterval(function () { cdLeft = Math.max(0, cdLeft - 1); ttlLeft = Math.max(0, ttlLeft - 1); renderTicker(); }, 1000);
-  }
-  function stopTicker() { clearInterval(ticker); ticker = null; }
-  function renderTicker() {
-    var r = $('#resendBtn');
-    r.disabled = cdLeft > 0;
-    r.textContent = cdLeft > 0 ? 'إعادة الإرسال بعد ' + cdLeft + ' ث' : 'إعادة الإرسال';
-    $('#ttlText').innerHTML = ttlLeft > 0 ? 'الرمز صالح <span class="num">' + mmss(ttlLeft) + '</span>' : 'انتهت صلاحية الرمز. اضغط إعادة الإرسال';
-  }
+  $$('[data-back]').forEach(function (b) { b.addEventListener('click', function () { backToLogin(''); }); });
 
   // اسم الجهة في صفحة الدخول
   function showCompany() {
     Api.publicInfo().then(function (r) {
       if (!r || !r.ok || !r.company) return;
-      $$('.auth-brand b, .auth-mobile-brand b').forEach(function (el) { el.textContent = r.company; });
+      issuer = r.company;
+      $$('.auth-brand b, .auth-mobile-brand b, .issuer-name').forEach(function (el) { el.textContent = r.company; });
       document.title = r.company + ' · تسجيل الدخول';
     });
   }

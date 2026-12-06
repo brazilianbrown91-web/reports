@@ -13,8 +13,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/theme.css?v=2612w">
-<link rel="stylesheet" href="assets/admin.css?v=2612w">
+<link rel="stylesheet" href="assets/theme.css?v=2612t">
+<link rel="stylesheet" href="assets/admin.css?v=2612t">
 </head>
 <body>
 
@@ -74,7 +74,7 @@
           <div class="card-pad"><div class="bars" id="bars"></div></div>
         </section>
         <section class="card">
-          <div class="card-head"><h3>ما أرسلوا تقرير اليوم</h3><span class="faint">التذكير يفتح واتساب برسالة جاهزة</span></div>
+          <div class="card-head"><h3>ما أرسلوا تقرير اليوم</h3><span class="faint">زر التذكير يفتح واتساب برسالة جاهزة (للي مسجّل جواله)</span></div>
           <ul class="mini-list" id="missingList"></ul>
         </section>
       </div>
@@ -131,7 +131,7 @@
       <div class="filters card"><input class="input" id="pQ" type="search" placeholder="بحث بالاسم، الرقم الوظيفي، اسم المستخدم، القسم أو الجوال"></div>
       <section class="card table-card">
         <table class="table" id="staffTable">
-          <thead><tr><th>الموظف</th><th class="hide-sm">القسم</th><th class="hide-md">جوال الواتساب</th><th class="hide-sm">آخر دخول</th><th>التزام 30 يوم</th><th></th></tr></thead>
+          <thead><tr><th>الموظف</th><th class="hide-sm">القسم</th><th class="hide-md">المصادقة</th><th class="hide-sm">آخر دخول</th><th>التزام 30 يوم</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
         <div class="empty hidden" id="staffEmpty">ما فيه موظفين. ابدأ بإضافة موظف أو استيراد قائمة.</div>
@@ -170,26 +170,15 @@
         </div>
 
         <section class="card">
-          <div class="card-head"><h3>رمز التحقق عبر واتساب</h3><span id="waState"></span></div>
-          <form class="card-pad stack" id="waForm" novalidate autocomplete="off">
-            <p class="muted">الرمز يطلع من رقم الواتساب حق شركتك عن طريق <b>WhatsApp Cloud API</b> من Meta. خطوات الربط في ملف README.</p>
-            <label class="field"><span>Phone number ID <small>من Meta ← WhatsApp ← API Setup</small></span><input class="input ltr num" id="sWaPhoneId" dir="ltr" inputmode="numeric" maxlength="25" placeholder="123456789012345"></label>
-            <label class="field"><span>Access token <small>توكن دائم (System User)</small></span><input class="input ltr" id="sWaToken" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label>
-            <div class="form-grid">
-              <label class="field"><span>اسم القالب <small>نوع Authentication</small></span><input class="input ltr" id="sWaTemplate" dir="ltr" maxlength="100" placeholder="login_code"></label>
-              <label class="field"><span>لغة القالب</span><input class="input ltr" id="sWaLang" dir="ltr" maxlength="6" placeholder="ar"></label>
-            </div>
-            <details class="adv"><summary>متقدم</summary>
-              <label class="field"><span>إصدار Graph API</span><input class="input ltr" id="sWaVersion" dir="ltr" maxlength="6" placeholder="v23.0"></label>
-            </details>
-            <div class="row end"><button class="btn primary" id="waSave" type="submit">حفظ</button></div>
-          </form>
-          <div class="card-head topline"><h3>تجربة</h3></div>
-          <form class="card-pad stack" id="waTestForm" novalidate>
-            <div class="row gap"><input class="input ltr num grow" id="waTestPhone" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"><button class="btn ghost" id="waTestBtn" type="submit">إرسال رمز تجريبي</button></div>
-          </form>
-          <div class="card-head topline"><h3>آخر الرسائل</h3><button class="btn plain sm" id="waLogRefresh" type="button">تحديث</button></div>
-          <ul class="mini-list wa-log" id="waLog"></ul>
+          <div class="card-head"><h3>طريقة دخول الموظفين</h3><span class="chip approved">مجاني</span></div>
+          <div class="card-pad stack how">
+            <ol class="how-list">
+              <li>تضيف الموظف من <b>الموظفين</b>، وتعطيه اسم المستخدم وكلمة المرور.</li>
+              <li>أول ما يدخل، يطلب منه الموقع يربط <b>تطبيق المصادقة</b> في جواله (Google Authenticator أو Microsoft Authenticator) بتصوير رمز QR. مرة وحدة بس.</li>
+              <li>بعدها كل دخول: كلمة المرور + رمز من 6 أرقام من التطبيق. الرمز يتغيّر كل 30 ثانية ويشتغل حتى بدون إنترنت.</li>
+            </ol>
+            <p class="muted">الموظف غيّر جواله أو حذف التطبيق؟ من قائمة الموظف (⋯) اختر <b>إعادة ربط تطبيق المصادقة</b>، وأول ما يدخل يربطه من جديد.</p>
+          </div>
         </section>
       </div>
     </section>
@@ -197,7 +186,7 @@
 </div>
 
 <script src="config.js"></script>
-<script src="assets/core.js?v=2612w"></script>
-<script src="assets/admin.js?v=2612w"></script>
+<script src="assets/core.js?v=2612t"></script>
+<script src="assets/admin.js?v=2612t"></script>
 </body>
 </html>
