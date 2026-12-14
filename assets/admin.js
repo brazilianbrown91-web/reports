@@ -72,11 +72,13 @@
     $('#viewLogin').classList.add('hidden');
     $('#viewApp').classList.remove('hidden');
     $('#adminEmail').textContent = email || '';
+    S.email = email || '';
+    $$('.me-avatar').forEach(function (a) { a.textContent = (S.email.charAt(0) || 'م').toUpperCase(); });
     Api.settings().then(function (st) {
       if (st && st.ok) {
         S.settings = st;
         if (st.today) S.today = String(st.today).slice(0, 10);
-        if (st.company_name) { $('#companyName').textContent = st.company_name; }
+        if (st.company_name) setCompany(st.company_name);
       }
       S.ovDate = S.today;
       S.filter.from = U.addDays(S.today, -30);
@@ -86,6 +88,8 @@
       return refresh();
     }).then(function () { route(); Boot.done(); });
   }
+
+  function setCompany(name) { $$('.company-name').forEach(function (el) { el.textContent = name; }); }
 
   function refresh() {
     var from = U.addDays(S.today, -60);
@@ -97,7 +101,7 @@
       var pending = S.reports.filter(function (x) { return x.status === 'pending'; }).length;
       $('#navPending').textContent = pending ? pending : '';
       fillDeptFilter();
-      renderOverview(); renderReports(); renderStaff();
+      renderOverview(); renderReports(); renderStaff(); renderBell();
     });
   }
 
@@ -111,7 +115,11 @@
     var tab = (location.hash || '#overview').slice(1);
     if (!$('[data-pane="' + tab + '"]')) tab = 'overview';
     $$('.tab').forEach(function (p) { p.classList.toggle('hidden', p.dataset.pane !== tab); });
-    $$('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === tab); });
+    $$('#nav a').forEach(function (a) {
+      a.classList.toggle('on', a.dataset.tab === tab);
+      if (a.dataset.tab === tab) $('#topTitle').textContent = a.childNodes[1] ? a.childNodes[1].textContent.trim() : a.textContent.trim();
+    });
+    closeBell();
     if (tab === 'log') loadLog();
     if (tab === 'settings') fillSettings();
     window.scrollTo(0, 0);
@@ -125,6 +133,87 @@
   function dailyOn(day) { var m = {}; S.reports.forEach(function (r) { if (r.kind === 'daily' && r.periodStart === day) m[r.empNo] = r; }); return m; }
   function initials(name) { var p = String(name).trim().split(/\s+/); return (p[0] || '').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : ''); }
 
+  var ICO = {
+    send: '<svg viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    back: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+    chart: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
+    flag: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+    users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.6M17.5 14.5A5.5 5.5 0 0 1 20.5 19"/></svg>'
+  };
+
+  // البطاقة الكبيرة أعلى النظرة العامة: وش المطلوب منك الحين
+  function renderTodayCard(day, act, nSent, pending) {
+    var c = $('#todayCard'), html, when = day === S.today ? 'اليوم' : U.shortDate(day);
+    var sub = '<p>أرسل ' + nSent + ' من ' + act.length + ' موظف تقرير ' + when + '.</p>';
+    if (!act.length) {
+      html = '<span class="big-ico off">' + ICO.users + '</span><div class="grow"><h3>ابدأ بإضافة موظفينك</h3><p>أضف الموظفين وأعطهم بيانات الدخول عشان يبدون يرسلون تقاريرهم.</p></div>' +
+        '<a class="btn primary" href="#people">الموظفين</a>';
+    } else if (pending.length) {
+      var n = pending.length;
+      html = '<span class="big-ico todo">' + ICO.clock + '</span><div class="grow"><h3>' +
+        (n === 1 ? 'تقرير واحد ينتظر مراجعتك' : n === 2 ? 'تقريرين ينتظرون مراجعتك' : n + (n <= 10 ? ' تقارير' : ' تقرير') + ' تنتظر مراجعتك') + '</h3>' + sub + '</div>' +
+        '<button class="btn primary" type="button" data-review>راجعها الآن</button>';
+    } else {
+      html = '<span class="big-ico done">' + ICO.check + '</span><div class="grow"><h3>ما فيه شي ينتظر مراجعتك</h3>' + sub + '</div>' +
+        '<a class="btn ghost" href="#reports">كل التقارير</a>';
+    }
+    c.innerHTML = html;
+    var b = c.querySelector('[data-review]');
+    if (b) b.addEventListener('click', function () { setStatusFilter('pending'); location.hash = '#reports'; });
+  }
+
+  /* ============================ الإشعارات ============================ */
+
+  function seenKey() { return 'mirsad-admin-seen:' + (S.email || ''); }
+  function notifications() {
+    var items = [], since = U.addDays(S.today, -2);
+    S.reports.forEach(function (r) {
+      if (r.status === 'pending') items.push({ id: 'p:' + r.id + ':' + r.submittedAt, at: r.submittedAt, tone: 'warn', ico: ICO.clock,
+        title: r.name + ' أرسل تقرير ' + U.period(r), text: r.done || '', act: function () { openReport(r.id, []); } });
+      if (r.blockers && r.periodStart >= since) items.push({ id: 'b:' + r.id, at: r.submittedAt, tone: 'bad', ico: ICO.flag,
+        title: r.name + ' ذكر عائق', text: r.blockers, act: function () { openReport(r.id, []); } });
+    });
+    return items.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); }).slice(0, 40);
+  }
+  var bellItems = [];
+  function renderBell(keepNew) {
+    var seen = U.store.get(seenKey(), []);
+    bellItems = notifications();
+    var unread = bellItems.filter(function (x) { return seen.indexOf(x.id) < 0; });
+    $('#bellCount').textContent = unread.length ? (unread.length > 9 ? '9+' : unread.length) : '';
+    $('#bellList').innerHTML = bellItems.length ? bellItems.map(function (x, i) {
+      var isNew = keepNew ? keepNew.indexOf(x.id) >= 0 : seen.indexOf(x.id) < 0;
+      return '<li class="' + (isNew ? 'new' : '') + '"><button type="button" data-i="' + i + '"><span class="ico ' + x.tone + '">' + x.ico + '</span>' +
+        '<span class="t"><b>' + U.esc(x.title) + '</b>' + (x.text ? '<p>' + U.esc(x.text) + '</p>' : '') +
+        (x.at ? '<small>' + U.esc(U.relative(x.at)) + '</small>' : '') + '</span></button></li>';
+    }).join('') : '<li class="empty">ما فيه إشعارات جديدة</li>';
+    $$('#bellList [data-i]').forEach(function (b) {
+      b.addEventListener('click', function () { var x = bellItems[+b.dataset.i]; closeBell(); x.act(); });
+    });
+  }
+  function openBell() {
+    var seen = U.store.get(seenKey(), []);
+    var fresh = bellItems.filter(function (x) { return seen.indexOf(x.id) < 0; }).map(function (x) { return x.id; });
+    U.store.set(seenKey(), seen.concat(fresh).slice(-400));   // فتح القائمة = قراءة الكل
+    renderBell(fresh);
+    $('#bellPanel').classList.remove('hidden');
+    $('#bellBtn').setAttribute('aria-expanded', 'true');
+  }
+  function closeBell() {
+    $('#bellPanel').classList.add('hidden');
+    $('#bellBtn').setAttribute('aria-expanded', 'false');
+  }
+  $('#bellBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    if ($('#bellPanel').classList.contains('hidden')) openBell(); else { closeBell(); renderBell(); }
+  });
+  $('#bellPanel').addEventListener('click', function (e) { e.stopPropagation(); });
+  document.addEventListener('click', function () { if (!$('#bellPanel').classList.contains('hidden')) { closeBell(); renderBell(); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeBell(); });
+  window.addEventListener('scroll', function () { $('.app-top').classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
+
   function renderOverview() {
     var day = S.ovDate, act = activeStaff(), sent = dailyOn(day);
     var nSent = act.filter(function (s) { return sent[s.empNo]; }).length;
@@ -136,11 +225,14 @@
     var pct = act.length ? Math.round(nSent / act.length * 100) : 0;
 
     $('#ovDateText').textContent = U.longDate(day) + (day === S.today ? ' · اليوم' : '') + (isWorkday(day) ? '' : ' · عطلة');
+    var h = new Date().getHours();
+    $('#helloText').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + (S.adminName ? '، ' + S.adminName : '');
+    renderTodayCard(day, act, nSent, pending);
     $('#kpis').innerHTML =
-      '<div class="kpi"><span>أرسلوا التقرير</span><b>' + nSent + ' <small>/ ' + act.length + '</small></b><div class="meter"><i style="width:' + pct + '%"></i></div></div>' +
-      '<div class="kpi link' + (pending.length ? '' : '') + '" data-go="pending"><span>بانتظار مراجعتك</span><b>' + pending.length + '</b></div>' +
-      '<div class="kpi link' + (returned.length ? ' warn' : '') + '" data-go="returned"><span>رجعت للموظفين</span><b>' + returned.length + '</b></div>' +
-      '<div class="kpi"><span>متوسط الإنجاز المعلن</span><b>' + (avg == null ? '—' : avg + '%') + '</b></div>';
+      '<div class="kpi"><span class="k-ico ok">' + ICO.send + '</span><span>أرسلوا التقرير</span><b>' + nSent + ' <small>/ ' + act.length + '</small></b><div class="meter"><i style="width:' + pct + '%"></i></div></div>' +
+      '<div class="kpi link" data-go="pending"><span class="k-ico pend">' + ICO.clock + '</span><span>بانتظار مراجعتك</span><b>' + pending.length + '</b></div>' +
+      '<div class="kpi link' + (returned.length ? ' warn' : '') + '" data-go="returned"><span class="k-ico warn">' + ICO.back + '</span><span>رجعت للموظفين</span><b>' + returned.length + '</b></div>' +
+      '<div class="kpi"><span class="k-ico">' + ICO.chart + '</span><span>متوسط الإنجاز المعلن</span><b>' + (avg == null ? '—' : avg + '%') + '</b></div>';
     $$('#kpis [data-go]').forEach(function (k) {
       k.addEventListener('click', function () { setStatusFilter(k.dataset.go); location.hash = '#reports'; });
     });
@@ -925,7 +1017,7 @@
     e.preventDefault();
     var name = $('#sCompany').value.trim();
     saveMany([['company_name', name], ['site_url', $('#sSite').value.trim()], ['daily_deadline', $('#sDeadline').value]], $('#setSave'))
-      .then(function (ok) { done(ok); if (ok === true) $('#companyName').textContent = name; });
+      .then(function (ok) { done(ok); if (ok === true) setCompany(name); });
   });
 
   $('#addAdminForm').addEventListener('submit', function (e) {

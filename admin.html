@@ -13,39 +13,56 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
-<script src="assets/boot.js?v=2612u"></script>
-<link rel="stylesheet" href="assets/theme.css?v=2612u">
-<link rel="stylesheet" href="assets/admin.css?v=2612u">
+<script src="assets/boot.js?v=2612w"></script>
+<link rel="stylesheet" href="assets/theme.css?v=2612w">
+<link rel="stylesheet" href="assets/admin.css?v=2612w">
 </head>
 <body>
 <div class="splash" aria-hidden="true"><div><img src="assets/mark.svg" width="56" height="56" alt=""><i class="spin"></i></div></div>
 
 
 <!-- ============ دخول الإدارة ============ -->
-<main class="gate" id="viewLogin">
-  <div class="gate-card card">
-    <div class="gate-head"><span data-mark="40"></span><div><b>مرصد</b><small>لوحة الإدارة</small></div></div>
+<main class="auth" id="viewLogin">
+  <section class="auth-side">
+    <div class="auth-brand"><span data-mark="44" data-light="1"></span><div><b>مرصد</b><small>لوحة الإدارة</small></div></div>
+    <div class="auth-copy">
+      <h1>كل تقارير فريقك<br>في مكان واحد.</h1>
+      <p>تابع مين أرسل تقريره اليوم، راجع واعتمد بضغطة، ورجّع أي تقرير للتعديل مع ملاحظتك.</p>
+    </div>
+    <ul class="auth-points">
+      <li><b>نظرة عامة لحظية</b><span>نسبة الإرسال، الأقسام، والعوائق اللي ذكرها الفريق</span></li>
+      <li><b>مراجعة سريعة</b><span>اعتماد جماعي، وتذكير على واتساب للي ما أرسلوا</span></li>
+      <li><b>إدارة الموظفين</b><span>حسابات، كلمات مرور، وتطبيق المصادقة لكل موظف</span></li>
+    </ul>
+  </section>
 
-    <form id="loginForm" class="stack" novalidate>
-      <label class="field"><span>الإيميل</span><input class="input ltr" id="lEmail" type="email" autocomplete="username" dir="ltr"></label>
-      <label class="field"><span>كلمة المرور</span><input class="input ltr" id="lPass" type="password" autocomplete="current-password" dir="ltr"></label>
-      <p class="form-msg" id="loginMsg" role="alert"></p>
-      <button class="btn primary block" id="loginBtn" type="submit">دخول</button>
-    </form>
+  <section class="auth-main">
+    <div class="auth-card">
+      <div class="auth-mobile-brand"><span data-mark="40"></span><b>مرصد</b></div>
 
-    <form id="claimForm" class="stack hidden" novalidate>
-      <div><h3>تفعيل أول مسؤول</h3><p class="muted">النظام ما فيه مسؤول للحين. اكتب رمز التفعيل اللي ظهر لك في نتيجة <span class="num">supabase.sql</span> (عمود admin_setup_code).</p></div>
-      <label class="field"><span>رمز التفعيل</span><input class="input ltr num" id="claimCode" autocomplete="off" maxlength="12" dir="ltr"></label>
-      <p class="form-msg" id="claimMsg" role="alert"></p>
-      <div class="row gap"><button class="btn ghost" type="button" id="claimCancel">خروج</button><button class="btn primary grow" type="submit" id="claimBtn">تفعيل</button></div>
-    </form>
-  </div>
+      <form id="loginForm" class="stack" novalidate>
+        <div><h2>دخول الإدارة</h2><p class="muted">ادخل بإيميل وكلمة مرور حساب المسؤول.</p></div>
+        <label class="field"><span>الإيميل</span><input class="input ltr" id="lEmail" type="email" autocomplete="username" dir="ltr"></label>
+        <label class="field"><span>كلمة المرور</span><input class="input ltr" id="lPass" type="password" autocomplete="current-password" dir="ltr"></label>
+        <p class="form-msg" id="loginMsg" role="alert"></p>
+        <button class="btn primary block" id="loginBtn" type="submit">دخول</button>
+      </form>
+
+      <form id="claimForm" class="stack hidden" novalidate>
+        <div><h2>تفعيل أول مسؤول</h2><p class="muted">النظام ما فيه مسؤول للحين. اكتب رمز التفعيل اللي ظهر لك في نتيجة <span class="num">supabase.sql</span> (عمود admin_setup_code).</p></div>
+        <label class="field"><span>رمز التفعيل</span><input class="input ltr num" id="claimCode" autocomplete="off" maxlength="12" dir="ltr"></label>
+        <p class="form-msg" id="claimMsg" role="alert"></p>
+        <div class="row gap"><button class="btn ghost" type="button" id="claimCancel">خروج</button><button class="btn primary grow" type="submit" id="claimBtn">تفعيل</button></div>
+      </form>
+    </div>
+    <p class="auth-foot faint">مرصد · لوحة الإدارة</p>
+  </section>
 </main>
 
 <!-- ============ اللوحة ============ -->
 <div class="shell hidden" id="viewApp">
   <aside class="nav">
-    <a class="brand" href="#overview"><span data-mark="34" data-light="1"></span><div><b id="companyName">مرصد</b><small>لوحة الإدارة</small></div></a>
+    <a class="brand" href="#overview"><span data-mark="34" data-light="1"></span><div><b class="company-name">مرصد</b><small>لوحة الإدارة</small></div></a>
     <nav id="nav">
       <a href="#overview" data-tab="overview"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 4v3h6V4z"/></svg>نظرة عامة</a>
       <a href="#reports" data-tab="reports"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>التقارير<em id="navPending"></em></a>
@@ -54,26 +71,46 @@
       <a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>الإعدادات</a>
     </nav>
     <div class="nav-foot">
-      <button class="btn plain sm" id="themeBtn" type="button">
-        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
-        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-        <span class="lbl-dark">الوضع الليلي</span><span class="lbl-light">الوضع النهاري</span>
+      <a class="me-mini" href="#settings"><span class="avatar me-avatar">م</span><div><b>المسؤول</b><small id="adminEmail" class="ltr-text"></small></div></a>
+      <button class="btn plain sm" id="logoutBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17l5-5-5-5"/><path d="M20 12H9"/><path d="M12 19H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
+        تسجيل الخروج
       </button>
-      <small id="adminEmail" class="ltr-text"></small>
-      <button class="btn plain sm" id="logoutBtn">تسجيل الخروج</button>
     </div>
   </aside>
 
+  <div class="app-main">
+  <header class="app-top">
+    <a class="mob-brand" href="#overview"><span data-mark="30" data-light="1"></span><b class="company-name">مرصد</b></a>
+    <h1 class="top-title" id="topTitle">نظرة عامة</h1>
+    <div class="grow"></div>
+    <button class="icon-btn" type="button" id="themeBtn" aria-label="تغيير المظهر" title="الوضع الليلي">
+      <svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <div class="bell-wrap">
+      <button class="icon-btn" type="button" id="bellBtn" aria-label="الإشعارات" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>
+        <em id="bellCount"></em>
+      </button>
+      <div class="bell-panel hidden" id="bellPanel" role="dialog" aria-label="الإشعارات">
+        <div class="bell-head"><b>الإشعارات</b><span class="faint" id="bellSub"></span></div>
+        <ul class="bell-list" id="bellList"></ul>
+      </div>
+    </div>
+    <a class="avatar top-avatar me-avatar" href="#settings" aria-label="الإعدادات">م</a>
+  </header>
   <main class="main">
     <!-- نظرة عامة -->
     <section class="tab" data-pane="overview">
-      <header class="pane-head">
-        <div><h1>نظرة عامة</h1><p class="muted" id="ovDateText"></p></div>
+      <div class="hero">
+        <div><p class="muted" id="ovDateText"></p><h2 id="helloText">أهلاً</h2></div>
         <div class="row gap">
-          <input type="date" class="input ltr date" id="ovDate">
-          <button class="btn ghost" id="ovRefresh" title="تحديث"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+          <input type="date" class="input ltr date" id="ovDate" aria-label="اليوم">
+          <button class="btn ghost" id="ovRefresh" title="تحديث" aria-label="تحديث"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
         </div>
-      </header>
+      </div>
+      <section class="card today-card" id="todayCard"></section>
       <div class="kpis" id="kpis"></div>
       <div class="grid-2">
         <section class="card">
@@ -100,7 +137,7 @@
     <!-- التقارير -->
     <section class="tab hidden" data-pane="reports">
       <header class="pane-head">
-        <div><h1>التقارير</h1><p class="muted" id="repCount"></p></div>
+        <div><h2 class="pane-title">التقارير</h2><p class="muted" id="repCount"></p></div>
         <div class="row gap">
           <button class="btn ghost" id="exportBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>تصدير CSV</button>
         </div>
@@ -129,7 +166,7 @@
     <!-- الموظفين -->
     <section class="tab hidden" data-pane="people">
       <header class="pane-head">
-        <div><h1>الموظفين</h1><p class="muted" id="peopleCount"></p></div>
+        <div><h2 class="pane-title">الموظفين</h2><p class="muted" id="peopleCount"></p></div>
         <div class="row gap">
           <button class="btn ghost" id="importBtn">استيراد من Excel</button>
           <button class="btn primary" id="addStaffBtn">إضافة موظف</button>
@@ -165,7 +202,7 @@
 
     <!-- السجل -->
     <section class="tab hidden" data-pane="log">
-      <header class="pane-head"><div><h1>السجل</h1><p class="muted">عمليات الإدارة والتنبيهات الأمنية</p></div>
+      <header class="pane-head"><div><h2 class="pane-title">السجل</h2><p class="muted">عمليات الإدارة والتنبيهات الأمنية</p></div>
         <div class="seg" id="logKind"><button data-v="" class="on">الكل</button><button data-v="security">أمني</button><button data-v="admin">إداري</button></div>
       </header>
       <section class="card"><ul class="log" id="logList"></ul></section>
@@ -173,7 +210,7 @@
 
     <!-- الإعدادات -->
     <section class="tab hidden" data-pane="settings">
-      <header class="pane-head"><div><h1>الإعدادات</h1></div></header>
+      <header class="pane-head"><div><h2 class="pane-title">الإعدادات</h2></div></header>
       <div class="grid-2">
         <div class="stack">
           <section class="card">
@@ -208,10 +245,11 @@
       </div>
     </section>
   </main>
+  </div>
 </div>
 
 <script src="config.js"></script>
-<script src="assets/core.js?v=2612u"></script>
-<script src="assets/admin.js?v=2612u"></script>
+<script src="assets/core.js?v=2612w"></script>
+<script src="assets/admin.js?v=2612w"></script>
 </body>
 </html>
