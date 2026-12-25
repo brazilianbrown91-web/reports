@@ -177,7 +177,8 @@
 }
 .side-links a svg, .tabbar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .side-links a:hover { color: #fff; background: rgba(255, 255, 255, .06); }
-.side-links a.on { color: #fff; background: rgba(255, 255, 255, .1); box-shadow: inset -3px 0 0 var(--amber); }
+.side-links a.on { color: #fff; background: rgba(255, 255, 255, .12); }
+.side-links a.on svg { color: var(--amber); }
 .nav-badge { margin-inline-start: auto; font: 600 11.5px var(--mono); font-style: normal; background: var(--amber); color: #2a1800; border-radius: 999px; padding: 0 7px; line-height: 19px; }
 .nav-badge:empty { display: none; }
 .side-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .1); display: grid; gap: 8px; }
@@ -228,7 +229,7 @@
 .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 600; color: var(--ink); }
 .ring b small { display: block; }
 .mini-stats { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
-.mini-stats div b { display: block; font: 600 20px var(--mono); color: var(--ink); direction: ltr; text-align: right; }
+.mini-stats div b { display: block; font: 600 21px var(--font); font-variant-numeric: tabular-nums; color: var(--ink); direction: ltr; text-align: right; }
 .mini-stats div span { font-size: 12.5px; color: var(--muted); }
 .mini-stats div.warn b { color: var(--warn); }
 .hours-chart { margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--line); }
@@ -238,7 +239,7 @@
 .hbars div.has i { background: var(--brand); }
 html[data-theme="dark"] .hbars div.has i { background: var(--pending); }
 .hbars div.today i { box-shadow: 0 0 0 2px var(--amber); }
-.hbars em { font: 500 10.5px var(--mono); font-style: normal; color: var(--faint); }
+.hbars em { font: 500 11px var(--font); font-variant-numeric: tabular-nums; font-style: normal; color: var(--faint); }
 
 .notes { list-style: none; margin: 0; padding: 0; }
 .notes li { display: flex; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--line); align-items: flex-start; }

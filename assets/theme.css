@@ -8,8 +8,8 @@
   --bg: #f4f4f8;
   --surface: #ffffff;
   --text: #24263f;
-  --muted: #6b6f86;
-  --faint: #9a9db0;
+  --muted: #5d6178;
+  --faint: #6a6e85;
   --line: #e4e5ee;
   --line-2: #d6d8e5;
   --ok: #1f7a55;
@@ -60,6 +60,12 @@ p { margin: 0; }
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }
 .num { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; letter-spacing: .02em; }
+.fig { font-family: var(--font); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+/* سطح المتصفح من ألوان الهوية */
+::selection { background: color-mix(in srgb, var(--amber) 35%, transparent); color: var(--ink); }
+html { scrollbar-color: var(--line-2) transparent; caret-color: var(--brand); }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 6px; }
+.input:focus-visible, .select:focus-visible { outline: none; }
 .hidden { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
@@ -134,7 +140,8 @@ p { margin: 0; }
 /* ---------- البطاقات والوسوم ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
 .card-pad { padding: 20px; }
-.card-head { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-head { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+.card-head .sub { flex-basis: 100%; font-size: 12.5px; color: var(--faint); }
 .card-head h3 { font-size: 15.5px; }
 
 .chip {
@@ -210,8 +217,8 @@ html[data-theme="dark"] {
   --surface-3: #23253e;
   --input: #131427;
   --text: #d9dbec;
-  --muted: #9b9eba;
-  --faint: #70738f;
+  --muted: #a4a7c2;
+  --faint: #8a8daa;
   --line: #2a2c46;
   --line-2: #393c5a;
   --ok: #43b884;
