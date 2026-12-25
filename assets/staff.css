@@ -199,7 +199,7 @@
 .top-avatar { width: 40px; height: 40px; }
 
 .views { padding: 8px clamp(16px, 3vw, 36px) 60px; max-width: 1180px; width: 100%; }
-.view { animation: viewIn .25s var(--ease); }
+.view { animation: viewIn .22s var(--ease); }
 @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* ---------- الرئيسية ---------- */
@@ -333,4 +333,11 @@ html[data-theme="dark"] .hbars div.has i { background: var(--pending); }
   .mini-stats { grid-template-columns: 1fr 1fr; gap: 10px; }
   .mini-stats div b { font-size: 17px; }
   .ring-row { align-items: flex-start; }
+}
+
+/* ضغطة أزرار الشريط السفلي */
+.tabbar a svg, .tabbar .tab-new i { transition: transform .16s var(--ease); }
+.tabbar a:active svg, .tabbar .tab-new:active i { transform: scale(.92); }
+@media (prefers-reduced-motion: reduce) {
+  .tabbar a:active svg, .tabbar .tab-new:active i { transform: none; }
 }
